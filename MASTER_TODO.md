@@ -9,3 +9,7 @@
 - [ ] Tapo, WiZ and Google Home adapters
 
 No live access, paid resources or deployment performed. Direct Git clone unavailable in test sandbox; exact source reconstructed from connector reads and verified via Git blob hashes. Live Grid Connect compatibility is unverified.
+
+- [x] Guided CLI setup and staged readiness diagnostics committed
+- [x] Six additional mocked regression cases authored
+- [ ] Execute new regression suite and validate live account linking
