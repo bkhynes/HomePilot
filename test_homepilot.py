@@ -25,5 +25,15 @@ class SafetyTests(unittest.TestCase):
         urlopen.return_value.__enter__.return_value.read.return_value=b'{"success":true,"result":[]}'
         homepilot.Tuya().request("/v1.0/example")
         self.assertEqual(urlopen.call_args.args[0].get_method(),"GET")
+    @patch.dict("os.environ",{"TUYA_CLIENT_ID":"test","TUYA_CLIENT_SECRET":"test","TUYA_REGION":"sg"})
+    def test_singapore_endpoint(self):
+        self.assertEqual(homepilot.Tuya().base,"https://openapi-sg.iotbing.com")
+    @patch.dict("os.environ",{"TUYA_CLIENT_ID":"","TUYA_CLIENT_SECRET":"","TUYA_REGION":"us"},clear=True)
+    def test_missing_credentials(self):
+        self.assertEqual(homepilot.connection_check()["state"],"configuration_required")
+    @patch("homepilot.Tuya")
+    def test_empty_discovery(self, provider):
+        provider.return_value.devices.return_value=[]
+        self.assertEqual(homepilot.connection_check(),{"authenticated":True,"device_count":0,"state":"no_linked_devices"})
 if __name__=="__main__":
     unittest.main()
