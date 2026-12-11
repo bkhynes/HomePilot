@@ -14,3 +14,6 @@ Official docs: https://developer.tuya.com/en/docs/iot/api-request?id=Ka4a8uuo1j4
 
 ## Guided setup
 Run `python setup_wizard.py` to see the guide; `python setup_wizard.py --check --confirm-free` checks live readiness only after you confirm free entitlement. No secrets are collected or saved. OEM linking may require vendor authorization; do not migrate or reset existing devices. Local access is a future fallback requiring legitimate keys and a local runtime.
+
+## Mobile dashboard
+Install requirements and run `flask --app app run` locally. Owner username is `owner`; set a unique random HOMEPILOT_PASSWORD of at least 24 characters in the server environment. Use HTTPS for remote access; never expose local HTTP publicly. Set Tuya credentials in the server environment only. Confirm free entitlement before setting HOMEPILOT_FREE_CONFIRMED=true. Vercel Hobby supports personal Flask projects within quotas; import this repository only into a verified free Hobby account. No deployment has been performed. Remote MCP remains separate.
