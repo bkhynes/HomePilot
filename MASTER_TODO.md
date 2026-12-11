@@ -13,3 +13,9 @@ No live access, paid resources or deployment performed. Direct Git clone unavail
 - [x] Guided CLI setup and staged readiness diagnostics committed
 - [x] Six additional mocked regression cases authored
 - [ ] Execute new regression suite and validate live account linking
+
+- [x] Mobile-first Flask dashboard and authenticated read-only endpoints committed
+- [x] Server-only credentials, fail-closed owner authentication and free entitlement gate
+- [x] Four dashboard regression tests authored
+- [ ] Execute full suite including dashboard tests
+- [ ] Verify actual Vercel Hobby account eligibility and deploy after validation
