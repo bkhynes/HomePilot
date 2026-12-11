@@ -12,6 +12,7 @@ class DashboardTests(unittest.TestCase):
         self.key.start()
         self.addCleanup(self.key.stop)
         self.client=app.test_client()
+        self.client.environ_base["HTTP_HOST"]="example.test"
     def login(self):
         with self.client.session_transaction() as s:
             s["owner"]=OWNER
@@ -58,9 +59,9 @@ class DashboardTests(unittest.TestCase):
     def test_callback_other_account(self):
         with patch("app.oauth.google") as google:
             google.authorize_access_token.return_value={"userinfo":dict(OWNER,email="other@example.test")}
-            self.assertEqual(self.client.get("/auth/callback").status_code,403)
+            self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").status_code,403)
     def test_callback_owner(self):
         with patch("app.oauth.google") as google:
             google.authorize_access_token.return_value={"userinfo":OWNER}
-            self.assertEqual(self.client.get("/auth/callback").status_code,302)
+            self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").status_code,302)
             self.assertEqual(self.client.get("/").status_code,200)
