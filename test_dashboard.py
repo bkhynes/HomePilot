@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 from app import app, authorized
-ENV={"GOOGLE_CLIENT_ID":"mock","GOOGLE_CLIENT_SECRET":"mock","ALLOWED_EMAIL":"owner@example.test","AUTH_BASE_URL":"https://example.test"}
+ENV={"GOOGLE_CLIENT_ID":"mock","GOOGLE_CLIENT_SECRET":"mock","DATABASE_URL":"mock","AUTH_BASE_URL":"https://example.test"}
 OWNER={"sub":"mock-sub","email":"owner@example.test","email_verified":True}
 class DashboardTests(unittest.TestCase):
     def setUp(self):
@@ -11,6 +11,12 @@ class DashboardTests(unittest.TestCase):
         self.key=patch.object(app,"secret_key","x"*40)
         self.key.start()
         self.addCleanup(self.key.stop)
+        self.store=patch("app.is_owner",side_effect=lambda sub: sub=="mock-sub")
+        self.store.start()
+        self.addCleanup(self.store.stop)
+        self.current=patch("app.owner_subject",return_value="mock-sub")
+        self.current.start()
+        self.addCleanup(self.current.stop)
         self.client=app.test_client()
         self.client.environ_base["HTTP_HOST"]="example.test"
     def login(self):
@@ -41,8 +47,8 @@ class DashboardTests(unittest.TestCase):
         r=self.client.get("/?check=1")
         self.assertIn(b"&lt;script&gt;",r.data)
         self.assertEqual(self.client.get("/api/devices").json["devices"][0]["id"],"mock")
-    def test_wrong_email(self):
-        self.assertFalse(authorized(dict(OWNER,email="other@example.test")))
+    def test_wrong_subject(self):
+        self.assertFalse(authorized(dict(OWNER,sub="other-sub")))
     def test_unverified(self):
         self.assertFalse(authorized(dict(OWNER,email_verified=False)))
     def test_logout(self):
@@ -60,6 +66,12 @@ class DashboardTests(unittest.TestCase):
         with patch("app.oauth.google") as google:
             google.authorize_access_token.return_value={"userinfo":dict(OWNER,email="other@example.test")}
             self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").status_code,403)
+    def test_first_login_requires_bootstrap(self):
+        with patch("app.owner_subject",return_value=None), patch("app.oauth.google") as google:
+            google.authorize_access_token.return_value={"userinfo":OWNER}
+            self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").location,"/bootstrap")
+            self.assertEqual(self.client.get("/api/devices").status_code,401)
+            self.assertEqual(self.client.post("/bootstrap",data={"token":"wrong"}).status_code,403)
     def test_callback_owner(self):
         with patch("app.oauth.google") as google:
             google.authorize_access_token.return_value={"userinfo":OWNER}
