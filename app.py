@@ -1,5 +1,6 @@
 """Owner-only read-only dashboard. Secrets are supplied by the server environment."""
-import os, hmac, secrets
+import os, hmac, secrets, re
+from collections.abc import Mapping
 from datetime import timedelta
 from urllib.parse import urlsplit
 from authlib.integrations.flask_client import OAuth
@@ -23,7 +24,7 @@ def configured():
     u=urlsplit(base)
     return bool(len(app.secret_key or "")>=32 and auth_issuer() and os.environ.get("AUTH0_CLIENT_ID") and os.environ.get("AUTH0_CLIENT_SECRET") and os.environ.get("DATABASE_URL","").strip() and u.scheme=="https" and u.netloc and not u.username and not u.password and not u.path and not u.query and not u.fragment)
 def verified(info):
-    return bool(isinstance(info,dict) and auth_issuer() and info.get("iss")==auth_issuer() and info.get("email_verified") is True and isinstance(info.get("sub"),str) and info["sub"].startswith("google-oauth2|") and len(info["sub"])>len("google-oauth2|"))
+    return bool(isinstance(info,Mapping) and auth_issuer() and info.get("iss")==auth_issuer() and info.get("email_verified") is True and isinstance(info.get("sub"),str) and info["sub"].startswith("google-oauth2|") and len(info["sub"])>len("google-oauth2|"))
 def identity_key(info):
     return info["iss"]+"#"+info["sub"]
 def authorized(info):
@@ -58,11 +59,10 @@ def login():
         session.clear()
         return auth_error('start', 503)
 def auth_error(stage, status=401, exc=None):
-    # Only fixed stages and allowlisted exception categories reach logs or UI.
-    kinds={"MismatchingStateError","OAuthError","InvalidClaimError","MissingClaimError","InvalidTokenError","ExpiredTokenError","JoseError","OperationalError","ProgrammingError","InterfaceError","DatabaseError","ConnectionError","Timeout","ValueError","TypeError"}
+    # Log only fixed stages and exception class identifiers, never exception messages.
     kind=type(exc).__name__ if exc is not None else "none"
     reference="HP-"+stage.upper()
-    app.logger.warning("HomePilot auth stage=%s kind=%s",stage,kind if kind in kinds or kind=="none" else "other")
+    app.logger.warning("HomePilot auth stage=%s kind=%s",stage,kind if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,79}",kind) else "other")
     messages={"start":"The sign-in service could not be reached. Please try again.","callback":"Your sign-in could not be completed. Please start a fresh sign-in.","token":"The secure sign-in response could not be validated. Please try again.","identity":"This account is not authorised to access HomePilot.","storage":"Owner storage is temporarily unavailable. Please try again."}
     return page(ERROR,"Sign-in assistance",heading="Google sign-in failed",message=messages[stage],reference=reference),status
 
@@ -73,6 +73,8 @@ def callback():
         return auth_error("callback")
     try:
         token=oauth.auth0.authorize_access_token()
+        if not isinstance(token, Mapping):
+            raise TypeError("Unexpected token response type")
     except Exception as exc:
         session.clear()
         return auth_error("token",exc=exc)

@@ -78,3 +78,8 @@ No owner has been claimed. Do not notify readiness until all prerequisites verif
 - [x] Implement common responsive HomePilot design system across login, first-owner setup, dashboard and callback error states; maintain all owner safeguards and read-only controls.
 - [x] Add explicit OIDC nonce, stage-specific redacted callback diagnostics and four additional regression cases. No shared Auth0 changes, no owner claim.
 - [ ] Verify CI, canonical production deployment, visual appearance and actual owner retry. Diagnose HP-TOKEN or HP-STORAGE if callback fails; do not claim resolution without live evidence.
+
+### HP-TOKEN recovery — 2026-12-12
+- [x] Production owner retry at 02:24 AWST confirmed HP-TOKEN, exception masked as other. CI 48835600702 passed and deployment dpl_4HsUU9UbarbTSKKNBHD39yiZphMR READY at d8fd6b8, but live authentication failed.
+- [x] Preserve Authlib validation and fail-closed checks; accept mapping claim objects and log sanitized exception class identifiers only, with regression cases for redaction and unexpected response types.
+- [ ] Validate CI and production deployment; identify actual token exception from live evidence. Root cause not yet confirmed; do not claim first-login readiness. Shared Google production keys remain outstanding.

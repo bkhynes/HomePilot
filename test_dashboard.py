@@ -117,3 +117,23 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(r.status_code,503)
             self.assertIn(b"HP-STORAGE",r.data)
             self.assertNotIn(b"private database details",r.data)
+
+    def test_callback_reports_exception_class_without_message(self):
+        class TokenValidationFailure(Exception):
+            pass
+        with patch("app.oauth") as client, self.assertLogs(app.logger, level="WARNING") as logs:
+            client.auth0.authorize_access_token.side_effect=TokenValidationFailure("private token value")
+            r=self.client.get("/auth/callback?state=mock&code=mock")
+            self.assertEqual(r.status_code,401)
+            self.assertIn("kind=TokenValidationFailure",logs.output[0])
+            self.assertNotIn("private token value",logs.output[0])
+            self.assertNotIn(b"TokenValidationFailure",r.data)
+    def test_callback_accepts_mapping_claims(self):
+        from collections import UserDict
+        with patch("app.oauth") as client:
+            client.auth0.authorize_access_token.return_value=UserDict({"id_token":"mock-validated","userinfo":UserDict(OWNER)})
+            self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").location,"/")
+    def test_callback_rejects_non_mapping_token(self):
+        with patch("app.oauth") as client:
+            client.auth0.authorize_access_token.return_value=None
+            self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").status_code,401)
