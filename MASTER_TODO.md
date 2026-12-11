@@ -53,3 +53,10 @@ No owner has been claimed. Do not notify readiness until all prerequisites verif
 - [ ] Confirm CI, configure AUTH0_ISSUER (HTTPS tenant URL with trailing slash), AUTH0_CLIENT_ID and AUTH0_CLIENT_SECRET securely on production; direct Google client credentials no longer used.
 - [ ] Owner enables Google connection on HomePilot in Auth0; verify provider configuration and canonical callback.
 - [ ] Verify restricted database credentials, concurrency, bootstrap and session key; production readiness and owner-only first sign-in. No owner claim performed.
+
+### Auth0 validation checkpoint — 2026-12-11
+- [x] Regression run 48811510617 passed for commit 99f4d8c; Vercel production deployment dpl_CY3L9CzJRw7M3uY9jAWuazHiCxL8 READY at the same commit.
+- [x] Auth0 HomePilot callback and logout URLs verified; owner reports Google connection enabled. Membership not independently exposed by connector.
+- [ ] Shared Google connection uses Auth0 development keys (owner dashboard evidence); production Google provider credentials require owner-managed configuration without disrupting existing applications.
+- [ ] Vercel production inventory lacks AUTH0_ISSUER, AUTH0_CLIENT_ID, AUTH0_CLIENT_SECRET, DATABASE_URL and OWNER_BOOTSTRAP_TOKEN. AUTH_SECRET exists but validity unverified. Obtain credentials via secure owner configuration; do not expose in chat or source.
+- [x] Scheduled HomePilot development instructions updated for Auth0 architecture. First sign-in remains blocked; no owner claim performed.
