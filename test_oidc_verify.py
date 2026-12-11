@@ -61,5 +61,14 @@ class SignedTokenTests(unittest.TestCase):
             with self.assertRaises(UnsupportedSigningAlgorithm):
                 HomePilotOAuth2App.parse_id_token(self.remote,{"id_token":raw},"expected")
     def test_rsa_public_material_not_an_hmac_secret(self):
-        import json
-        with self.assertRaises(jwt.InvalidSignatureError): self.parse_hmac(signing=json.dumps(self.public))
+        # Construct an adversarial token independently: newer PyJWT refuses to
+        # generate HMAC signatures with JWK-shaped keys, before verification.
+        import json, base64, hashlib, hmac
+        def b64(value):
+            return base64.urlsafe_b64encode(value).rstrip(b"=")
+        payload=b".".join([b64(b'{"alg":"HS256","typ":"JWT"}'),b64(json.dumps(self.claims).encode())])
+        raw=(payload+b"."+b64(hmac.new(json.dumps(self.public).encode(),payload,hashlib.sha256).digest())).decode()
+        with patch.dict(os.environ,{"AUTH0_ISSUER":self.issuer}), patch("oidc_verify.requests.get") as get:
+            with self.assertRaises(jwt.InvalidSignatureError):
+                HomePilotOAuth2App.parse_id_token(self.remote,{"id_token":raw,"access_token":"test-access"},"expected")
+            get.assert_not_called()

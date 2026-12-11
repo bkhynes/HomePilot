@@ -98,3 +98,8 @@ No owner has been claimed. Do not notify readiness until all prerequisites verif
 - [x] CI 48853432619 succeeded and production dpl_8vgLKSgKFqjnaTq3zuLaAW8iQxHM READY at d702e27. Owner retry 03:00 AWST still failed InvalidTokenError; algorithm mismatch is a plausible cause, not yet independently confirmed. Auth0 application signing configuration is not exposed by available admin tools.
 - [x] Implement separate RS256 tenant JWKS and HS256 confidential-client secret signature verification paths for authorization-code ID tokens only. Never retry a signature under another algorithm; reject unsigned, unsupported, unknown-key and wrong-secret tokens. Preserve issuer, audience, nonce, expiry and owner checks. Add eight regression cases.
 - [ ] Verify CI and canonical deployment; live owner sign-in remains unverified. Prefer Auth0 application-specific RS256 configuration and owner-managed production Google provider credentials. Do not change shared connections or claim owner identity.
+
+### Signing regression recovery — 03:23 AWST
+- [x] CI 48853773485 ran 56 tests with one error: PyJWT rejected the adversarial JWK-shaped HMAC key during test token construction, before the application verifier was exercised. All other cases including legitimate HS256 and singleton concurrency passed.
+- [x] Construct the malicious test token independently using standard-library HMAC so the actual verifier must reject it; no production validation weakened.
+- [ ] Verify replacement CI and production. Vercel automatically published 0315507 despite failing GitHub CI; READY alone is not a validation gate. No new callback observed after that release. Shared Google production credentials and live owner verification remain outstanding.
