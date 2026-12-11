@@ -1,7 +1,7 @@
 """Read-only HomePilot Tuya provider and local MCP server."""
 import os, json, hmac, hashlib, time, urllib.request, urllib.parse
 
-REGIONS = {"us","eu","cn","in","ue","we","sg"}
+REGIONS = {"us":"https://openapi.tuyaus.com","eu":"https://openapi.tuyaeu.com","cn":"https://openapi.tuyacn.com","in":"https://openapi.tuyain.com","ue":"https://openapi-ueaz.tuyaus.com","we":"https://openapi-weaz.tuyaeu.com","sg":"https://openapi-sg.iotbing.com"}
 
 def sign(secret, client_id, token, timestamp, method, path, body):
     digest = hashlib.sha256(body).hexdigest()
@@ -10,12 +10,14 @@ def sign(secret, client_id, token, timestamp, method, path, body):
 
 class Tuya:
     def __init__(self):
-        self.id = os.environ["TUYA_CLIENT_ID"]
-        self.secret = os.environ["TUYA_CLIENT_SECRET"]
-        self.region = os.environ["TUYA_REGION"]
+        self.id = os.environ.get("TUYA_CLIENT_ID", "").strip()
+        self.secret = os.environ.get("TUYA_CLIENT_SECRET", "").strip()
+        self.region = os.environ.get("TUYA_REGION", "").strip()
+        if not self.id or not self.secret:
+            raise ValueError("Configure Tuya project client ID and secret securely")
         if self.region not in REGIONS:
             raise ValueError("Invalid or missing Tuya region")
-        self.base = f"https://openapi.tuya{self.region}.com"
+        self.base = REGIONS[self.region]
         self.token = ""
 
     def request(self, path):
@@ -36,8 +38,13 @@ class Tuya:
         return self
 
     def devices(self):
-        uid = urllib.parse.quote(os.environ["TUYA_USER_ID"],safe="")
-        return self.request(f"/v1.0/users/{uid}/devices")
+        uid = os.environ.get("TUYA_USER_ID", "").strip()
+        if not uid:
+            raise ValueError("Link an app account and configure its Tuya UID")
+        result = self.request(f"/v1.0/users/{urllib.parse.quote(uid,safe='')}/devices")
+        if not isinstance(result, list) or any(not isinstance(d, dict) or not isinstance(d.get("id"), str) for d in result):
+            raise RuntimeError("Unexpected device discovery response")
+        return result
 
 def public_device(device):
     return {k:device[k] for k in ("id","name","category","online") if k in device}
@@ -46,6 +53,18 @@ def permitted(client, device_id):
     if not any(d.get("id")==device_id for d in client.devices()):
         raise ValueError("Device not linked to configured account")
     return urllib.parse.quote(device_id,safe="")
+
+def connection_check():
+    """Check configuration, cloud authentication and linked device count without exposing secrets."""
+    try:
+        client = Tuya()
+        client.connect()
+        devices = client.devices()
+        return {"authenticated": True, "device_count": len(devices), "state": "ready" if devices else "no_linked_devices"}
+    except ValueError as exc:
+        return {"state": "configuration_required", "reason": str(exc)}
+    except Exception:
+        return {"state": "cloud_check_failed", "reason": "Verify region, API entitlement and account linking"}
 
 def list_devices():
     """List linked devices without local keys or credentials."""
@@ -64,6 +83,6 @@ def device_functions(device_id: str):
 if __name__ == "__main__":
     from mcp.server.fastmcp import FastMCP
     mcp=FastMCP("HomePilot")
-    for tool in (list_devices,device_status,device_functions):
+    for tool in (connection_check,list_devices,device_status,device_functions):
         mcp.tool()(tool)
     mcp.run(transport="stdio")
