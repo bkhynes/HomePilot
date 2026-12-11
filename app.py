@@ -10,19 +10,27 @@ from owner_store import owner_subject, claim_owner, is_owner
 app=Flask(__name__)
 app.config.update(SECRET_KEY=os.environ.get("AUTH_SECRET"),SESSION_COOKIE_SECURE=True,SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="Lax",SESSION_COOKIE_NAME="__Host-homepilot",PERMANENT_SESSION_LIFETIME=timedelta(hours=4))
 oauth=OAuth(app)
-oauth.register(name="google",client_id=os.environ.get("GOOGLE_CLIENT_ID"),client_secret=os.environ.get("GOOGLE_CLIENT_SECRET"),server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",client_kwargs={"scope":"openid email","code_challenge_method":"S256"})
+def auth_issuer():
+    value=os.environ.get("AUTH0_ISSUER","")
+    u=urlsplit(value)
+    if u.scheme=="https" and u.hostname and u.hostname.endswith(".auth0.com") and u.netloc==u.hostname and u.path=="/" and not u.query and not u.fragment:
+        return value
+    return ""
+oauth.register(name="auth0",client_id=os.environ.get("AUTH0_CLIENT_ID"),client_secret=os.environ.get("AUTH0_CLIENT_SECRET"),server_metadata_url=auth_issuer()+".well-known/openid-configuration",client_kwargs={"scope":"openid email","code_challenge_method":"S256","token_endpoint_auth_method":"client_secret_post"})
 def configured():
     base=os.environ.get("AUTH_BASE_URL","")
     u=urlsplit(base)
-    return bool(len(app.secret_key or "")>=32 and os.environ.get("GOOGLE_CLIENT_ID") and os.environ.get("GOOGLE_CLIENT_SECRET") and os.environ.get("DATABASE_URL","").strip() and u.scheme=="https" and u.netloc and not u.username and not u.password and not u.path and not u.query and not u.fragment)
+    return bool(len(app.secret_key or "")>=32 and auth_issuer() and os.environ.get("AUTH0_CLIENT_ID") and os.environ.get("AUTH0_CLIENT_SECRET") and os.environ.get("DATABASE_URL","").strip() and u.scheme=="https" and u.netloc and not u.username and not u.password and not u.path and not u.query and not u.fragment)
 def verified(info):
-    return bool(info and info.get("email_verified") is True and isinstance(info.get("sub"),str) and info["sub"])
+    return bool(info and auth_issuer() and info.get("iss")==auth_issuer() and info.get("email_verified") is True and isinstance(info.get("sub"),str) and info["sub"].startswith("google-oauth2|") and len(info["sub"])>len("google-oauth2|"))
+def identity_key(info):
+    return info["iss"]+"#"+info["sub"]
 def authorized(info):
-    return verified(info) and is_owner(info["sub"])
+    return verified(info) and is_owner(identity_key(info))
 def establish_owner(info):
     session.clear()
     session.permanent=True
-    session["owner"]={"sub":info["sub"],"email_verified":True}
+    session["owner"]={"sub":info["sub"],"iss":info["iss"],"email_verified":True}
     session["logout_csrf"]=secrets.token_urlsafe(32)
 @app.before_request
 def protect():
@@ -43,25 +51,25 @@ def login():
     if request.args.get("start")!="1":
         return render_template_string('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>HomePilot</title><main style="max-width:400px;margin:15vh auto;padding:24px;font:18px system-ui"><h1>HomePilot</h1><p>Private smart home dashboard</p><a href="/login?start=1">Sign in with Google</a></main>')
     session.clear()
-    return oauth.google.authorize_redirect(os.environ["AUTH_BASE_URL"]+"/auth/callback",prompt="select_account")
+    return oauth.auth0.authorize_redirect(os.environ["AUTH_BASE_URL"]+"/auth/callback",connection="google-oauth2",prompt="login")
 @app.get("/auth/callback")
 def callback():
     try:
         if not request.args.get("state") or not request.args.get("code"):
             return Response("Invalid Google callback",401)
-        token=oauth.google.authorize_access_token()
+        token=oauth.auth0.authorize_access_token()
         info=token.get("userinfo")
-        if not verified(info):
+        if not token.get("id_token") or not verified(info):
             session.clear()
             return Response("Account not authorized",403)
         current=owner_subject()
         if current is None:
             session.clear()
-            session["pending_owner"]={"sub":info["sub"],"email_verified":True}
+            session["pending_owner"]={"sub":info["sub"],"iss":info["iss"],"email_verified":True}
             session["bootstrap_csrf"]=secrets.token_urlsafe(32)
             session["bootstrap_deadline"]=int(__import__("time").time())+300
             return redirect("/bootstrap")
-        if current!=info["sub"]:
+        if current!=identity_key(info):
             session.clear()
             return Response("Account not authorized",403)
         establish_owner(info)
@@ -84,7 +92,7 @@ def bootstrap():
         expected=session.get("bootstrap_csrf","")
         if not expected or not hmac.compare_digest(expected.encode(),request.form.get("csrf","").encode()):
             return Response("Invalid setup request",403)
-        if not claim_owner(info["sub"],request.form.get("token","")):
+        if not claim_owner(identity_key(info),request.form.get("token","")):
             session.clear()
             return Response("Owner registration denied; sign in again",403)
         establish_owner(info)

@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import patch
 from app import app, authorized
-ENV={"GOOGLE_CLIENT_ID":"mock","GOOGLE_CLIENT_SECRET":"mock","DATABASE_URL":"mock","AUTH_BASE_URL":"https://example.test"}
-OWNER={"sub":"mock-sub","email":"owner@example.test","email_verified":True}
+ENV={"AUTH0_ISSUER":"https://mock.auth0.com/","AUTH0_CLIENT_ID":"mock","AUTH0_CLIENT_SECRET":"mock","DATABASE_URL":"mock","AUTH_BASE_URL":"https://example.test"}
+OWNER={"sub":"google-oauth2|mock-sub","iss":"https://mock.auth0.com/","email":"owner@example.test","email_verified":True}
 class DashboardTests(unittest.TestCase):
     def setUp(self):
         self.env=patch.dict("os.environ",ENV,clear=True)
@@ -11,10 +11,10 @@ class DashboardTests(unittest.TestCase):
         self.key=patch.dict(app.config,{"SECRET_KEY":"x"*40,"SERVER_NAME":"example.test","PREFERRED_URL_SCHEME":"https"})
         self.key.start()
         self.addCleanup(self.key.stop)
-        self.store=patch("app.is_owner",side_effect=lambda sub: sub=="mock-sub")
+        self.store=patch("app.is_owner",side_effect=lambda sub: sub=="https://mock.auth0.com/#google-oauth2|mock-sub")
         self.store.start()
         self.addCleanup(self.store.stop)
-        self.current=patch("app.owner_subject",return_value="mock-sub")
+        self.current=patch("app.owner_subject",return_value="https://mock.auth0.com/#google-oauth2|mock-sub")
         self.current.start()
         self.addCleanup(self.current.stop)
         self.client=app.test_client()
@@ -48,7 +48,7 @@ class DashboardTests(unittest.TestCase):
         self.assertIn(b"&lt;script&gt;",r.data)
         self.assertEqual(self.client.get("/api/devices").json["devices"][0]["id"],"mock")
     def test_wrong_subject(self):
-        self.assertFalse(authorized(dict(OWNER,sub="other-sub")))
+        self.assertFalse(authorized(dict(OWNER,sub="google-oauth2|other-sub")))
     def test_unverified(self):
         self.assertFalse(authorized(dict(OWNER,email_verified=False)))
     def test_logout(self):
@@ -64,16 +64,28 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.client.get("/auth/callback?code=fake").status_code,401)
     def test_callback_other_account(self):
         with patch("app.oauth", autospec=False) as google:
-            google.google.authorize_access_token.return_value={"userinfo":dict(OWNER,sub="other-sub")}
+            google.auth0.authorize_access_token.return_value={"id_token":"mock-validated","userinfo":dict(OWNER,sub="google-oauth2|other-sub")}
             self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").status_code,403)
     def test_first_login_requires_bootstrap(self):
         with patch("app.owner_subject",return_value=None), patch("app.oauth", autospec=False) as google:
-            google.google.authorize_access_token.return_value={"userinfo":OWNER}
+            google.auth0.authorize_access_token.return_value={"id_token":"mock-validated","userinfo":OWNER}
             self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").location,"/bootstrap")
             self.assertEqual(self.client.get("/api/devices").status_code,401)
             self.assertEqual(self.client.post("/bootstrap",data={"token":"wrong"}).status_code,403)
     def test_callback_owner(self):
         with patch("app.oauth", autospec=False) as google:
-            google.google.authorize_access_token.return_value={"userinfo":OWNER}
+            google.auth0.authorize_access_token.return_value={"id_token":"mock-validated","userinfo":OWNER}
             self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").status_code,302)
             self.assertEqual(self.client.get("/").status_code,200)
+
+    def test_wrong_issuer(self):
+        self.assertFalse(authorized(dict(OWNER,iss="https://other.auth0.com/")))
+    def test_non_google_identity(self):
+        self.assertFalse(authorized(dict(OWNER,sub="auth0|mock-sub")))
+    def test_missing_id_token(self):
+        with patch("app.oauth") as client:
+            client.auth0.authorize_access_token.return_value={"userinfo":OWNER}
+            self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").status_code,403)
+    def test_invalid_issuer_configuration(self):
+        with patch.dict("os.environ",{"AUTH0_ISSUER":"https://example.test/"}):
+            self.assertEqual(self.client.get("/login").status_code,503)

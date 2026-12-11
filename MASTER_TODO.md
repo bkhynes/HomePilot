@@ -46,3 +46,10 @@ Legacy password variable is unused by new code; do not enable device writes. No 
 - [ ] Configure restricted database connection, bootstrap token and session signing key securely in Vercel.
 - [ ] Complete Google OAuth client registration and verify production sign-in readiness.
 No owner has been claimed. Do not notify readiness until all prerequisites verified. No paid resources or device resets.
+
+## Auth0 Google migration — 2026-12-11
+- [x] Migrate OIDC to configured Auth0 tenant, Google connection, PKCE and verified issuer/subject; preserve atomic bootstrap and local CSRF logout. No existing owner records are migrated automatically.
+- [x] Adapt dashboard tests and add wrong issuer, non-Google identity, missing ID token and invalid configuration cases.
+- [ ] Confirm CI, configure AUTH0_ISSUER (HTTPS tenant URL with trailing slash), AUTH0_CLIENT_ID and AUTH0_CLIENT_SECRET securely on production; direct Google client credentials no longer used.
+- [ ] Owner enables Google connection on HomePilot in Auth0; verify provider configuration and canonical callback.
+- [ ] Verify restricted database credentials, concurrency, bootstrap and session key; production readiness and owner-only first sign-in. No owner claim performed.
