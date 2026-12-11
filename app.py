@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from datetime import timedelta
 from urllib.parse import urlsplit
 from authlib.integrations.flask_client import OAuth
+from oidc_verify import HomePilotOAuth2App
 from flask import Flask, request, jsonify, Response, render_template_string, session, redirect, url_for
 from setup_wizard import setup_status
 from homepilot import list_devices
@@ -18,7 +19,7 @@ def auth_issuer():
     if u.scheme=="https" and u.hostname and u.hostname.endswith(".auth0.com") and u.netloc==u.hostname and u.path=="/" and not u.query and not u.fragment:
         return value
     return ""
-oauth.register(name="auth0",client_id=os.environ.get("AUTH0_CLIENT_ID"),client_secret=os.environ.get("AUTH0_CLIENT_SECRET"),server_metadata_url=auth_issuer()+".well-known/openid-configuration",client_kwargs={"scope":"openid email","code_challenge_method":"S256","token_endpoint_auth_method":"client_secret_post"})
+oauth.register(name="auth0",client_cls=HomePilotOAuth2App,client_id=os.environ.get("AUTH0_CLIENT_ID"),client_secret=os.environ.get("AUTH0_CLIENT_SECRET"),server_metadata_url=auth_issuer()+".well-known/openid-configuration",client_kwargs={"scope":"openid email","code_challenge_method":"S256","token_endpoint_auth_method":"client_secret_post"})
 def configured():
     base=os.environ.get("AUTH_BASE_URL","")
     u=urlsplit(base)

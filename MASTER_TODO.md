@@ -83,3 +83,8 @@ No owner has been claimed. Do not notify readiness until all prerequisites verif
 - [x] Production owner retry at 02:24 AWST confirmed HP-TOKEN, exception masked as other. CI 48835600702 passed and deployment dpl_4HsUU9UbarbTSKKNBHD39yiZphMR READY at d8fd6b8, but live authentication failed.
 - [x] Preserve Authlib validation and fail-closed checks; accept mapping claim objects and log sanitized exception class identifiers only, with regression cases for redaction and unexpected response types.
 - [ ] Validate CI and production deployment; identify actual token exception from live evidence. Root cause not yet confirmed; do not claim first-login readiness. Shared Google production keys remain outstanding.
+
+### Priority 1 signing-key recovery
+- [x] Owner retry 02:40 AWST reproduced InvalidKeyIdError on production 4b9eaf0. Auth0 HomePilot callback and code grant configuration verified.
+- [x] Replace implicit key selection with explicit RS256 verification against a fresh issuer-bound JWKS, retaining Authlib state, PKCE and OIDC claim validation. Add signed-token regression coverage. No shared settings changed.
+- [ ] Verify CI, production and owner retry. Non-RS256 tokens or absent issuer keys remain rejected; if encountered, confirm HomePilot-specific signing configuration with owner. Google production provider keys still outstanding.
