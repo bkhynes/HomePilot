@@ -9,6 +9,22 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: homepilot_test
+          POSTGRES_PASSWORD: ci_fixture_only
+          POSTGRES_DB: homepilot_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U homepilot_test -d homepilot_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      HOMEPILOT_TEST_DATABASE_URL: postgresql://homepilot_test:ci_fixture_only@127.0.0.1:5432/homepilot_test
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

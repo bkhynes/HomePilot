@@ -66,3 +66,8 @@ No owner has been claimed. Do not notify readiness until all prerequisites verif
 - [x] Provisioned production-only sensitive DATABASE_URL using restricted runtime role; configured HomePilot AUTH0_CLIENT_ID from verified registration without disclosing secrets.
 - [ ] Owner configures AUTH0_ISSUER, AUTH0_CLIENT_SECRET, OWNER_BOOTSTRAP_TOKEN and verifies AUTH_SECRET securely. Shared Google connection production keys still require owner-controlled configuration; do not alter other applications.
 - [ ] Verify production environment, redeploy coherent configuration milestone and test first-login readiness without claiming owner. Database concurrency test still pending.
+
+### First-login configuration checkpoint — 2026-12-11
+- [x] Configured production AUTH0_ISSUER and AUTH0_CLIENT_SECRET, replaced undersized AUTH_SECRET with a cryptographically random signing key, and generated OWNER_BOOTSTRAP_TOKEN (encrypted, accessible in the owner's Vercel dashboard only). Prior missing-variable entries are historical and superseded.
+- [x] Added isolated PostgreSQL CI concurrency test for the real singleton owner claim: eight contenders, exactly one winner, wrong token and subsequent claim rejection. Updated example configuration to Auth0. No production owner writes.
+- [ ] Verify new regression run (including concurrency test), canonical deployment and runtime authentication redirect. Shared Google connection still uses Auth0 development keys per owner dashboard evidence; production provider credentials require owner-managed Google configuration. No owner claimed. No paid resources or new persistent environments.
