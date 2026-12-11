@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 from app import app, authorized
-ENV={"AUTH0_ISSUER":"https://mock.auth0.com/","AUTH0_CLIENT_ID":"mock","AUTH0_CLIENT_SECRET":"mock","DATABASE_URL":"mock","AUTH_BASE_URL":"https://example.test"}
+ENV={"AUTH0_ISSUER":"https://mock.auth0.com/","AUTH0_CLIENT_ID":"mock","AUTH0_CLIENT_SECRET":"mock","DATABASE_URL":"mock","AUTH_BASE_URL":"https://example.test","OWNER_BOOTSTRAP_TOKEN":"x"*40}
 OWNER={"sub":"google-oauth2|mock-sub","iss":"https://mock.auth0.com/","email":"owner@example.test","email_verified":True}
 class DashboardTests(unittest.TestCase):
     def setUp(self):
@@ -137,3 +137,48 @@ class DashboardTests(unittest.TestCase):
         with patch("app.oauth") as client:
             client.auth0.authorize_access_token.return_value=None
             self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").status_code,401)
+
+    def test_missing_bootstrap_configuration_fails_closed(self):
+        with patch.dict("os.environ",{"OWNER_BOOTSTRAP_TOKEN":""}), patch("app.owner_subject",return_value=None), patch("app.oauth") as client:
+            client.auth0.authorize_access_token.return_value={"id_token":"mock-validated","userinfo":OWNER}
+            r=self.client.get("/auth/callback?state=mock&code=mock")
+            self.assertEqual(r.status_code,503)
+            self.assertIn(b"HP-SETUP",r.data)
+            with self.client.session_transaction() as state:
+                self.assertNotIn("pending_owner",state)
+    def test_existing_owner_needs_no_bootstrap_token(self):
+        with patch.dict("os.environ",{"OWNER_BOOTSTRAP_TOKEN":""}), patch("app.oauth") as client:
+            client.auth0.authorize_access_token.return_value={"id_token":"mock-validated","userinfo":OWNER}
+            self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").location,"/")
+    def test_actual_oauth_registration_and_callback(self):
+        import time, hashlib, base64
+        from urllib.parse import urlsplit, parse_qs
+        import jwt
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from authlib.integrations.flask_client import OAuth
+        from oidc_verify import HomePilotOAuth2App
+        registry=OAuth(app)
+        registry.register(name="auth0",client_cls=HomePilotOAuth2App,client_id="mock",client_secret="mock",
+            authorize_url=OWNER["iss"]+"authorize",access_token_url=OWNER["iss"]+"oauth/token",
+            client_kwargs={"scope":"openid email","code_challenge_method":"S256","token_endpoint_auth_method":"client_secret_post"})
+        remote=registry.auth0
+        self.assertIsInstance(remote,HomePilotOAuth2App)
+        key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
+        jwk=jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key(),as_dict=True)
+        jwk.update(kid="fresh",use="sig",alg="RS256")
+        with patch("app.oauth",registry), patch.object(remote,"fetch_access_token") as exchange, patch("oidc_verify.requests.get") as get:
+            start=self.client.get("/login?start=1")
+            self.assertEqual(start.status_code,302)
+            params=parse_qs(urlsplit(start.location).query)
+            self.assertEqual(params["code_challenge_method"],["S256"])
+            claims=dict(OWNER,aud="mock",nonce=params["nonce"][0],iat=int(time.time()),exp=int(time.time())+300)
+            exchange.return_value={"id_token":jwt.encode(claims,key,algorithm="RS256",headers={"kid":"fresh"}),"access_token":"test"}
+            get.return_value.status_code=200
+            get.return_value.json.return_value={"keys":[jwk]}
+            response=self.client.get("/auth/callback",query_string={"state":params["state"][0],"code":"mock"})
+            self.assertEqual(response.location,"/")
+            verifier=exchange.call_args.kwargs["code_verifier"]
+            self.assertEqual(base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("="),params["code_challenge"][0])
+            exchange.reset_mock()
+            self.assertEqual(self.client.get("/auth/callback",query_string={"state":params["state"][0],"code":"mock"}).status_code,401)
+            exchange.assert_not_called()

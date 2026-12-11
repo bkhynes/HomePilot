@@ -8,7 +8,7 @@ from oidc_verify import HomePilotOAuth2App
 from flask import Flask, request, jsonify, Response, render_template_string, session, redirect, url_for
 from setup_wizard import setup_status
 from homepilot import list_devices
-from owner_store import owner_subject, claim_owner, is_owner
+from owner_store import owner_subject, claim_owner, is_owner, bootstrap_configured
 from ui import page, LOGIN, BOOTSTRAP, ERROR, DASHBOARD
 app=Flask(__name__)
 app.config.update(SECRET_KEY=os.environ.get("AUTH_SECRET"),SESSION_COOKIE_SECURE=True,SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="Lax",SESSION_COOKIE_NAME="__Host-homepilot",PERMANENT_SESSION_LIFETIME=timedelta(hours=4))
@@ -64,7 +64,7 @@ def auth_error(stage, status=401, exc=None):
     kind=type(exc).__name__ if exc is not None else "none"
     reference="HP-"+stage.upper()
     app.logger.warning("HomePilot auth stage=%s kind=%s",stage,kind if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,79}",kind) else "other")
-    messages={"start":"The sign-in service could not be reached. Please try again.","callback":"Your sign-in could not be completed. Please start a fresh sign-in.","token":"The secure sign-in response could not be validated. Please try again.","identity":"This account is not authorised to access HomePilot.","storage":"Owner storage is temporarily unavailable. Please try again."}
+    messages={"start":"The sign-in service could not be reached. Please try again.","callback":"Your sign-in could not be completed. Please start a fresh sign-in.","token":"The secure sign-in response could not be validated. Please try again.","identity":"This account is not authorised to access HomePilot.","storage":"Owner storage is temporarily unavailable. Please try again.","setup":"Owner setup is not yet configured. Contact the administrator."}
     return page(ERROR,"Sign-in assistance",heading="Google sign-in failed",message=messages[stage],reference=reference),status
 
 @app.get("/auth/callback")
@@ -90,6 +90,8 @@ def callback():
         return auth_error("storage",503,exc)
     if current is None:
         session.clear()
+        if not bootstrap_configured():
+            return auth_error("setup",503)
         session["pending_owner"]={"sub":info["sub"],"iss":info["iss"],"email_verified":True}
         session["bootstrap_csrf"]=secrets.token_urlsafe(32)
         session["bootstrap_deadline"]=int(__import__("time").time())+300
@@ -102,6 +104,9 @@ def callback():
 @app.route("/bootstrap",methods=["GET","POST"])
 def bootstrap():
     info=session.get("pending_owner")
+    if not bootstrap_configured():
+        session.clear()
+        return auth_error("setup",503)
     if not verified(info) or session.get("bootstrap_deadline",0)<__import__("time").time():
         session.clear()
         return redirect("/login")

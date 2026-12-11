@@ -88,3 +88,8 @@ No owner has been claimed. Do not notify readiness until all prerequisites verif
 - [x] Owner retry 02:40 AWST reproduced InvalidKeyIdError on production 4b9eaf0. Auth0 HomePilot callback and code grant configuration verified.
 - [x] Replace implicit key selection with explicit RS256 verification against a fresh issuer-bound JWKS, retaining Authlib state, PKCE and OIDC claim validation. Add signed-token regression coverage. No shared settings changed.
 - [ ] Verify CI, production and owner retry. Non-RS256 tokens or absent issuer keys remain rejected; if encountered, confirm HomePilot-specific signing configuration with owner. Google production provider keys still outstanding.
+
+### First-login readiness hardening
+- [x] CI run 48853018379 passed 45 tests, including signed-token cases; canonical production dpl_5nJb2LNtQvrBmBj8KHqB7M1K5JgK READY at 3713048. Production inventory confirms all required variable names present; values not retrieved. No newer callback error observed in the checked window; live owner sign-in remains unverified.
+- [x] Fail closed before first-owner registration if the bootstrap secret is missing or undersized, without blocking an existing owner. Add real Authlib registration, signed callback, PKCE and state replay regression coverage.
+- [ ] Validate this batch in CI and production. Owner retry and production Google provider credentials remain outstanding; do not claim readiness or bind an owner on behalf of the user.
