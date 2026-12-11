@@ -11,3 +11,6 @@ Read-only Grid Connect/Tuya integration prototype. Python 3.11+.
 5. Run `python -m unittest -v` for mocked regression tests. No live credentials required.
 
 Official docs: https://developer.tuya.com/en/docs/iot/api-request?id=Ka4a8uuo1j4t4 and https://support.tuya.com/en/help/_detail/Kahgo5wqj4f2y . OEM app authorization and permanent free access are not guaranteed. Hosted MCP and device control are not implemented. See MASTER_TODO.md.
+
+## Guided setup
+Run `python setup_wizard.py` to see the guide; `python setup_wizard.py --check --confirm-free` checks live readiness only after you confirm free entitlement. No secrets are collected or saved. OEM linking may require vendor authorization; do not migrate or reset existing devices. Local access is a future fallback requiring legitimate keys and a local runtime.
