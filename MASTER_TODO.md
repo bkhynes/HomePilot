@@ -21,10 +21,19 @@ No live device access or paid resources provisioned. Direct Git clone unavailabl
 - [x] Execute full suite including dashboard tests
 - [x] Verify Vercel Hobby account eligibility
 - [x] Verify production deployment READY and aliases
-- [ ] Verify live HTTP owner authentication after secure password configuration
+- [ ] Verify live HTTP owner authentication after Google OAuth configuration
 
 ## Validation and deployment checkpoint
 - [x] Add GitHub Actions regression workflow for public repository with read-only permissions and no secrets.
 - [x] Confirm completed CI results: runs 48777270592 and 48777299502 succeeded; latest job logs show 18/18 tests passed.
 - [x] Authenticated Vercel user billing reports active Hobby plan; HomePilot project created with Flask framework and preview deployments disabled.
 Local Flask installation failed (no available package index); GitHub clone also failed DNS. Production deployment dpl_BMkdkfhg3wN3BYfRSmTcDMWKG8hW READY at commit 7d4fd35; canonical alias https://homepilot-lovat.vercel.app; Vercel authentication enabled, no error/fatal runtime logs returned in 30-minute scan. Live HTTP security not independently verified; no share links created. Owner password and Tuya credentials remain unset; application fails closed.
+
+## Google OIDC milestone
+- [x] Replace Basic password with Google OIDC, PKCE, verified owner email, secure signed cookies and CSRF-protected logout.
+- [x] Add five production environment variables (canonical URL set; actual OAuth credentials, session secret and owner email unset).
+- [x] Expand regression suite to 25 tests; execution pending.
+- [ ] Confirm CI passes before production release.
+- [ ] Owner creates Google OAuth web client and configures exact redirect URI https://homepilot-lovat.vercel.app/auth/callback; securely fills credentials and authorized email.
+- [ ] Verify real Google sign-in, wrong-account rejection and logout on production.
+Legacy password variable is unused by new code; do not enable device writes. No paid resources provisioned.
