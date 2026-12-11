@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS homepilot_owner (singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton), google_sub text NOT NULL CHECK (length(google_sub)>0), claimed_at timestamptz NOT NULL DEFAULT now());
