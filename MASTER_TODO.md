@@ -37,3 +37,12 @@ Local Flask installation failed (no available package index); GitHub clone also 
 - [ ] Owner creates Google OAuth web client and configures exact redirect URI https://homepilot-lovat.vercel.app/auth/callback; securely fills credentials and authorized email.
 - [ ] Verify real Google sign-in, wrong-account rejection and logout on production.
 Legacy password variable is unused by new code; do not enable device writes. No paid resources provisioned.
+
+## First-login ownership
+- [x] Dedicated HomePilot Neon Free project created; singleton owner schema initialized.
+- [x] Atomic owner claim bound to Google subject, one-time bootstrap token, pending-session expiry and CSRF protection implemented.
+- [x] Dashboard regression coverage adapted to persistent owner checks.
+- [ ] Verify expanded CI results and add database claim concurrency coverage.
+- [ ] Configure restricted database connection, bootstrap token and session signing key securely in Vercel.
+- [ ] Complete Google OAuth client registration and verify production sign-in readiness.
+No owner has been claimed. Do not notify readiness until all prerequisites verified. No paid resources or device resets.
