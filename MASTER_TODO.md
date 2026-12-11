@@ -12,16 +12,18 @@ No live access, paid resources or deployment performed. Direct Git clone unavail
 
 - [x] Guided CLI setup and staged readiness diagnostics committed
 - [x] Six additional mocked regression cases authored
-- [ ] Execute new regression suite and validate live account linking
+- [x] Execute new regression suite
+- [ ] Validate live account linking
 
 - [x] Mobile-first Flask dashboard and authenticated read-only endpoints committed
 - [x] Server-only credentials, fail-closed owner authentication and free entitlement gate
 - [x] Four dashboard regression tests authored
-- [ ] Execute full suite including dashboard tests
-- [ ] Verify actual Vercel Hobby account eligibility and deploy after validation
+- [x] Execute full suite including dashboard tests
+- [x] Verify Vercel Hobby account eligibility
+- [ ] Verify production deployment and secure access
 
 ## Validation and deployment checkpoint
 - [x] Add GitHub Actions regression workflow for public repository with read-only permissions and no secrets.
-- [ ] Confirm completed CI results for all 18 tests (workflow commit d48254e; no run returned on initial query).
-- [ ] Verify Hobby billing plan in Vercel dashboard: connected team metadata omits plan; no HomePilot project exists.
-Local Flask installation failed (no available package index); GitHub clone also failed DNS. No deployment attempted. Do not provision until free plan and passing tests verified.
+- [x] Confirm completed CI results: runs 48777270592 and 48777299502 succeeded; latest job logs show 18/18 tests passed.
+- [x] Authenticated Vercel user billing reports active Hobby plan; HomePilot project created with Flask framework and preview deployments disabled.
+Local Flask installation failed (no available package index); GitHub clone also failed DNS. Production deployment pending; free plan and passing tests verified. Owner password and Tuya credentials remain unset; application fails closed.
