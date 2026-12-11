@@ -71,3 +71,10 @@ No owner has been claimed. Do not notify readiness until all prerequisites verif
 - [x] Configured production AUTH0_ISSUER and AUTH0_CLIENT_SECRET, replaced undersized AUTH_SECRET with a cryptographically random signing key, and generated OWNER_BOOTSTRAP_TOKEN (encrypted, accessible in the owner's Vercel dashboard only). Prior missing-variable entries are historical and superseded.
 - [x] Added isolated PostgreSQL CI concurrency test for the real singleton owner claim: eight contenders, exactly one winner, wrong token and subsequent claim rejection. Updated example configuration to Auth0. No production owner writes.
 - [ ] Verify new regression run (including concurrency test), canonical deployment and runtime authentication redirect. Shared Google connection still uses Auth0 development keys per owner dashboard evidence; production provider credentials require owner-managed Google configuration. No owner claimed. No paid resources or new persistent environments.
+
+### HomePilot design and sign-in recovery — 2026-12-12
+- [x] Auth0 application logs confirm successful Google login and authorization code exchange; development-key warning is not the immediate failure. Root cause of subsequent HomePilot callback exception remains unverified.
+- [x] CI run 48817828175 passed all 31 tests including real database concurrency; canonical deployment dpl_Hp4Kd9KvU4idc5JPWcpVFrRYbCpT READY.
+- [x] Implement common responsive HomePilot design system across login, first-owner setup, dashboard and callback error states; maintain all owner safeguards and read-only controls.
+- [x] Add explicit OIDC nonce, stage-specific redacted callback diagnostics and four additional regression cases. No shared Auth0 changes, no owner claim.
+- [ ] Verify CI, canonical production deployment, visual appearance and actual owner retry. Diagnose HP-TOKEN or HP-STORAGE if callback fails; do not claim resolution without live evidence.

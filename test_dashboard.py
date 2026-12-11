@@ -89,3 +89,31 @@ class DashboardTests(unittest.TestCase):
     def test_invalid_issuer_configuration(self):
         with patch.dict("os.environ",{"AUTH0_ISSUER":"https://example.test/"}):
             self.assertEqual(self.client.get("/login").status_code,503)
+
+    def test_shared_design_and_google_button(self):
+        r=self.client.get("/login")
+        self.assertIn(b'btn google full',r.data)
+        self.assertIn(b'Your intelligent home',r.data)
+        self.login()
+        self.assertIn(b'Home overview',self.client.get("/").data)
+    def test_login_uses_nonce_and_google_connection(self):
+        with patch("app.oauth") as client:
+            client.auth0.authorize_redirect.return_value="redirect"
+            self.client.get("/login?start=1")
+            kwargs=client.auth0.authorize_redirect.call_args.kwargs
+            self.assertEqual(kwargs["connection"],"google-oauth2")
+            self.assertGreaterEqual(len(kwargs["nonce"]),32)
+    def test_callback_token_failure_is_safe(self):
+        with patch("app.oauth") as client:
+            client.auth0.authorize_access_token.side_effect=ValueError("private token value")
+            r=self.client.get("/auth/callback?state=mock&code=mock")
+            self.assertEqual(r.status_code,401)
+            self.assertIn(b"HP-TOKEN",r.data)
+            self.assertNotIn(b"private token value",r.data)
+    def test_callback_storage_failure_is_distinct(self):
+        with patch("app.oauth") as client, patch("app.owner_subject",side_effect=RuntimeError("private database details")):
+            client.auth0.authorize_access_token.return_value={"id_token":"mock-validated","userinfo":OWNER}
+            r=self.client.get("/auth/callback?state=mock&code=mock")
+            self.assertEqual(r.status_code,503)
+            self.assertIn(b"HP-STORAGE",r.data)
+            self.assertNotIn(b"private database details",r.data)
