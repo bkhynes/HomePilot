@@ -60,3 +60,9 @@ No owner has been claimed. Do not notify readiness until all prerequisites verif
 - [ ] Shared Google connection uses Auth0 development keys (owner dashboard evidence); production Google provider credentials require owner-managed configuration without disrupting existing applications.
 - [ ] Vercel production inventory lacks AUTH0_ISSUER, AUTH0_CLIENT_ID, AUTH0_CLIENT_SECRET, DATABASE_URL and OWNER_BOOTSTRAP_TOKEN. AUTH_SECRET exists but validity unverified. Obtain credentials via secure owner configuration; do not expose in chat or source.
 - [x] Scheduled HomePilot development instructions updated for Auth0 architecture. First sign-in remains blocked; no owner claim performed.
+
+### Restricted production database checkpoint — 2026-12-11
+- [x] Verified existing HomePilot Neon organization is Free; created dedicated non-admin homepilot_runtime role with SELECT and INSERT on singleton owner table. Runtime probe verified UPDATE, DELETE and TRUNCATE denied; owner count remains zero.
+- [x] Provisioned production-only sensitive DATABASE_URL using restricted runtime role; configured HomePilot AUTH0_CLIENT_ID from verified registration without disclosing secrets.
+- [ ] Owner configures AUTH0_ISSUER, AUTH0_CLIENT_SECRET, OWNER_BOOTSTRAP_TOKEN and verifies AUTH_SECRET securely. Shared Google connection production keys still require owner-controlled configuration; do not alter other applications.
+- [ ] Verify production environment, redeploy coherent configuration milestone and test first-login readiness without claiming owner. Database concurrency test still pending.
