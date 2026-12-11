@@ -20,6 +20,8 @@ def authorized(info):
 def protect():
     if not configured():
         return Response("Google owner access not configured",503)
+    if request.host != urlsplit(os.environ["AUTH_BASE_URL"]).netloc:
+        return redirect(os.environ["AUTH_BASE_URL"]+"/login")
     if request.endpoint in {"login","callback"}:
         return
     if not authorized(session.get("owner")):
@@ -33,6 +35,8 @@ def login():
 @app.get("/auth/callback")
 def callback():
     try:
+        if not request.args.get("state") or not request.args.get("code"):
+            return Response("Invalid Google callback",401)
         token=oauth.google.authorize_access_token()
         info=token.get("userinfo")
         if not authorized(info):
