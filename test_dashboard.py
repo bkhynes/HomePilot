@@ -8,7 +8,7 @@ class DashboardTests(unittest.TestCase):
         self.env=patch.dict("os.environ",ENV,clear=True)
         self.env.start()
         self.addCleanup(self.env.stop)
-        self.key=patch.object(app,"secret_key","x"*40)
+        self.key=patch.dict(app.config,{"SECRET_KEY":"x"*40,"SERVER_NAME":"example.test","PREFERRED_URL_SCHEME":"https"})
         self.key.start()
         self.addCleanup(self.key.stop)
         self.store=patch("app.is_owner",side_effect=lambda sub: sub=="mock-sub")
@@ -63,17 +63,17 @@ class DashboardTests(unittest.TestCase):
     def test_callback_without_state(self):
         self.assertEqual(self.client.get("/auth/callback?code=fake").status_code,401)
     def test_callback_other_account(self):
-        with patch("app.oauth.google") as google:
-            google.authorize_access_token.return_value={"userinfo":dict(OWNER,email="other@example.test")}
+        with patch("app.oauth", autospec=False) as google:
+            google.google.authorize_access_token.return_value={"userinfo":dict(OWNER,sub="other-sub")}
             self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").status_code,403)
     def test_first_login_requires_bootstrap(self):
-        with patch("app.owner_subject",return_value=None), patch("app.oauth.google") as google:
-            google.authorize_access_token.return_value={"userinfo":OWNER}
+        with patch("app.owner_subject",return_value=None), patch("app.oauth", autospec=False) as google:
+            google.google.authorize_access_token.return_value={"userinfo":OWNER}
             self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").location,"/bootstrap")
             self.assertEqual(self.client.get("/api/devices").status_code,401)
             self.assertEqual(self.client.post("/bootstrap",data={"token":"wrong"}).status_code,403)
     def test_callback_owner(self):
-        with patch("app.oauth.google") as google:
-            google.authorize_access_token.return_value={"userinfo":OWNER}
+        with patch("app.oauth", autospec=False) as google:
+            google.google.authorize_access_token.return_value={"userinfo":OWNER}
             self.assertEqual(self.client.get("/auth/callback?state=mock&code=mock").status_code,302)
             self.assertEqual(self.client.get("/").status_code,200)
