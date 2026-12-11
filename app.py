@@ -6,6 +6,7 @@ from authlib.integrations.flask_client import OAuth
 from flask import Flask, request, jsonify, Response, render_template_string, session, redirect, url_for
 from setup_wizard import setup_status
 from homepilot import list_devices
+from owner_store import owner_subject, claim_owner, is_owner
 app=Flask(__name__)
 app.config.update(SECRET_KEY=os.environ.get("AUTH_SECRET"),SESSION_COOKIE_SECURE=True,SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="Lax",SESSION_COOKIE_NAME="__Host-homepilot",PERMANENT_SESSION_LIFETIME=timedelta(hours=4))
 oauth=OAuth(app)
@@ -13,18 +14,29 @@ oauth.register(name="google",client_id=os.environ.get("GOOGLE_CLIENT_ID"),client
 def configured():
     base=os.environ.get("AUTH_BASE_URL","")
     u=urlsplit(base)
-    return bool(len(app.secret_key or "")>=32 and os.environ.get("GOOGLE_CLIENT_ID") and os.environ.get("GOOGLE_CLIENT_SECRET") and os.environ.get("ALLOWED_EMAIL","").strip() and u.scheme=="https" and u.netloc and not u.username and not u.password and not u.path and not u.query and not u.fragment)
+    return bool(len(app.secret_key or "")>=32 and os.environ.get("GOOGLE_CLIENT_ID") and os.environ.get("GOOGLE_CLIENT_SECRET") and os.environ.get("DATABASE_URL","").strip() and u.scheme=="https" and u.netloc and not u.username and not u.password and not u.path and not u.query and not u.fragment)
+def verified(info):
+    return bool(info and info.get("email_verified") is True and isinstance(info.get("sub"),str) and info["sub"])
 def authorized(info):
-    return bool(info and info.get("email_verified") is True and info.get("sub") and isinstance(info.get("email"),str) and hmac.compare_digest(info["email"].strip().lower().encode(),os.environ.get("ALLOWED_EMAIL","").strip().lower().encode()))
+    return verified(info) and is_owner(info["sub"])
+def establish_owner(info):
+    session.clear()
+    session.permanent=True
+    session["owner"]={"sub":info["sub"],"email_verified":True}
+    session["logout_csrf"]=secrets.token_urlsafe(32)
 @app.before_request
 def protect():
     if not configured():
         return Response("Google owner access not configured",503)
     if request.host != urlsplit(os.environ["AUTH_BASE_URL"]).netloc:
         return redirect(os.environ["AUTH_BASE_URL"]+"/login")
-    if request.endpoint in {"login","callback"}:
+    if request.endpoint in {"login","callback","bootstrap"}:
         return
-    if not authorized(session.get("owner")):
+    try:
+        allowed=authorized(session.get("owner"))
+    except Exception:
+        return Response("Owner storage unavailable",503)
+    if not allowed:
         return (jsonify(error="Owner authentication required"),401) if request.path.startswith("/api/") else redirect("/login")
 @app.get("/login")
 def login():
@@ -39,17 +51,47 @@ def callback():
             return Response("Invalid Google callback",401)
         token=oauth.google.authorize_access_token()
         info=token.get("userinfo")
-        if not authorized(info):
+        if not verified(info):
             session.clear()
             return Response("Account not authorized",403)
-        session.clear()
-        session.permanent=True
-        session["owner"]={k:info[k] for k in ("sub","email","email_verified")}
-        session["logout_csrf"]=secrets.token_urlsafe(32)
+        current=owner_subject()
+        if current is None:
+            session.clear()
+            session["pending_owner"]={"sub":info["sub"],"email_verified":True}
+            session["bootstrap_csrf"]=secrets.token_urlsafe(32)
+            session["bootstrap_deadline"]=int(__import__("time").time())+300
+            return redirect("/bootstrap")
+        if current!=info["sub"]:
+            session.clear()
+            return Response("Account not authorized",403)
+        establish_owner(info)
         return redirect("/")
     except Exception:
         session.clear()
         return Response("Google sign-in failed",401)
+@app.route("/bootstrap",methods=["GET","POST"])
+def bootstrap():
+    info=session.get("pending_owner")
+    if not verified(info) or session.get("bootstrap_deadline",0)<__import__("time").time():
+        session.clear()
+        return redirect("/login")
+    try:
+        if owner_subject() is not None:
+            session.clear()
+            return Response("Ownership already registered",403)
+        if request.method=="GET":
+            return render_template_string('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>HomePilot setup</title><main style="max-width:400px;margin:12vh auto;padding:24px;font:18px system-ui"><h1>Register owner</h1><p>Enter your private one-time setup token.</p><form method="post"><input type="hidden" name="csrf" value="{{session.bootstrap_csrf}}"><label>Setup token <input type="password" name="token" required autocomplete="off"></label><button>Register owner</button></form></main>')
+        expected=session.get("bootstrap_csrf","")
+        if not expected or not hmac.compare_digest(expected.encode(),request.form.get("csrf","").encode()):
+            return Response("Invalid setup request",403)
+        if not claim_owner(info["sub"],request.form.get("token","")):
+            session.clear()
+            return Response("Owner registration denied; sign in again",403)
+        establish_owner(info)
+        return redirect("/")
+    except Exception:
+        session.clear()
+        return Response("Owner storage unavailable",503)
 @app.post("/logout")
 def logout():
     expected=session.get("logout_csrf","")
