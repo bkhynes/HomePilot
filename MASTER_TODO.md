@@ -103,3 +103,9 @@ No owner has been claimed. Do not notify readiness until all prerequisites verif
 - [x] CI 48853773485 ran 56 tests with one error: PyJWT rejected the adversarial JWK-shaped HMAC key during test token construction, before the application verifier was exercised. All other cases including legitimate HS256 and singleton concurrency passed.
 - [x] Construct the malicious test token independently using standard-library HMAC so the actual verifier must reject it; no production validation weakened.
 - [ ] Verify replacement CI and production. Vercel automatically published 0315507 despite failing GitHub CI; READY alone is not a validation gate. No new callback observed after that release. Shared Google production credentials and live owner verification remain outstanding.
+
+### Validated production release gate — 2026-12-12
+- [x] Replacement regression run 48857801629 succeeded; canonical production dpl_EfThbJf3WbmR8gUJYKcfr2Phijdk READY at 1c544d0.
+- [x] Add repository Vercel Git deployment opt-out to prevent automatic publication of unvalidated pushes. Explicit production deployment must use the exact main SHA after successful Regression workflow, with no preview or staging.
+- [ ] Confirm opt-out takes effect, validate this commit, and verify exact-SHA manual production deployment. If automatic publication persists, stop further source releases until the project-level gate is resolved.
+- [ ] Owner-managed production Google credentials and live authentication remain outstanding. No owner claim or shared Auth0 changes.
