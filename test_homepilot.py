@@ -35,5 +35,33 @@ class SafetyTests(unittest.TestCase):
     def test_empty_discovery(self, provider):
         provider.return_value.devices.return_value=[]
         self.assertEqual(homepilot.connection_check(),{"authenticated":True,"device_count":0,"state":"no_linked_devices"})
+    @patch("homepilot.Tuya")
+    def test_device_details_filters_and_uses_one_connection(self, provider):
+        client=provider.return_value.connect.return_value
+        client.devices.return_value=[{"id":"a/b","name":"Lamp","local_key":"hidden"}]
+        client.request.side_effect=[[{"code":"switch","value":True,"secret":"hidden"}],
+                                    {"functions":[{"code":"switch","type":"Boolean","secret":"hidden"}]}]
+        result=homepilot.device_details("a/b")
+        self.assertEqual(result,{"device":{"id":"a/b","name":"Lamp"},
+            "status":[{"code":"switch","value":True}],"functions":[{"code":"switch","type":"Boolean"}]})
+        provider.return_value.connect.assert_called_once_with()
+        client.devices.assert_called_once_with()
+        self.assertEqual([x.args[0] for x in client.request.call_args_list],
+                         ["/v1.0/devices/a%2Fb/status","/v1.0/devices/a%2Fb/functions"])
+    @patch("homepilot.Tuya")
+    def test_device_details_rejects_unlinked_before_requests(self, provider):
+        client=provider.return_value.connect.return_value
+        client.devices.return_value=[{"id":"linked"}]
+        with self.assertRaises(homepilot.DeviceNotLinked):
+            homepilot.device_details("unlinked")
+        client.request.assert_not_called()
+    @patch("homepilot.Tuya")
+    def test_device_details_rejects_invalid_provider_shape(self, provider):
+        client=provider.return_value.connect.return_value
+        client.devices.return_value=[{"id":"linked"}]
+        client.request.side_effect=[[{"value":1}],{"functions":[]}]
+        with self.assertRaises(RuntimeError):
+            homepilot.device_details("linked")
+
 if __name__=="__main__":
     unittest.main()

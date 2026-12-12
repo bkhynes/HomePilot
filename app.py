@@ -7,9 +7,9 @@ from authlib.integrations.flask_client import OAuth
 from oidc_verify import HomePilotOAuth2App
 from flask import Flask, request, jsonify, Response, render_template_string, session, redirect, url_for
 from setup_wizard import setup_status
-from homepilot import list_devices
+from homepilot import list_devices, device_details, DeviceNotLinked
 from owner_store import owner_subject, claim_owner, is_owner, bootstrap_configured
-from ui import page, LOGIN, BOOTSTRAP, ERROR, DASHBOARD
+from ui import page, LOGIN, BOOTSTRAP, ERROR, DASHBOARD, DEVICE
 app=Flask(__name__)
 app.config.update(SECRET_KEY=os.environ.get("AUTH_SECRET"),SESSION_COOKIE_SECURE=True,SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="Lax",SESSION_COOKIE_NAME="__Host-homepilot",PERMANENT_SESSION_LIFETIME=timedelta(hours=4))
 oauth=OAuth(app)
@@ -155,6 +155,29 @@ def devices():
         return jsonify(devices=list_devices())
     except Exception:
         return jsonify(error="Discovery failed; verify account linking and diagnostics"),502
+def read_device_details():
+    if not free_confirmed():
+        return None, "Free entitlement not confirmed", 409
+    ids = request.args.getlist("device_id")
+    if len(ids) != 1 or not ids[0] or len(ids[0]) > 256 or any(ord(c) < 32 or ord(c) == 127 for c in ids[0]):
+        return None, "A valid device identifier is required", 400
+    try:
+        return device_details(ids[0]), None, 200
+    except DeviceNotLinked:
+        return None, "Device not found in the linked account", 404
+    except Exception:
+        return None, "Device details unavailable; verify connection and try again", 502
+
+@app.get("/api/device")
+def device_api():
+    details, error, code = read_device_details()
+    return (jsonify(error=error) if error else jsonify(details)), code
+
+@app.get("/device")
+def device_view():
+    details, error, code = read_device_details()
+    return page(DEVICE, "Device details", dashboard=True, details=details, error=error), code
+
 @app.get("/")
 def dashboard():
     checked=request.args.get("check")=="1"

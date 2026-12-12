@@ -109,3 +109,9 @@ No owner has been claimed. Do not notify readiness until all prerequisites verif
 - [x] Add repository Vercel Git deployment opt-out to prevent automatic publication of unvalidated pushes. Explicit production deployment must use the exact main SHA after successful Regression workflow, with no preview or staging.
 - [ ] Confirm opt-out takes effect, validate this commit, and verify exact-SHA manual production deployment. If automatic publication persists, stop further source releases until the project-level gate is resolved.
 - [ ] Owner-managed production Google credentials and live authentication remain outstanding. No owner claim or shared Auth0 changes.
+
+### HP-01 manual release and HP-03 independent read-only batch — 2026-12-13 AWST
+- [x] Canonical production exact-SHA manual release validated at 1ae468b (Regression 49015895291, 56/56 passed; deployment dpl_7djUhc9uf8gnRTT7Ktmfmdk4ajP3 READY). No automatic deployment was observed for that SHA before manual release. README reconciled to Auth0. Project Ignored Build Step update accepted but effective saved value is not exposed; retain repository Git opt-out and require exact-SHA passing CI before every explicit release.
+- [x] Implement owner-only, entitlement-gated read-only device detail page/API; reuse one provider connection for scoped status and capabilities, project allowed fields and redact errors. Add focused provider and dashboard regressions.
+- [ ] Verify this batch's exact-SHA CI, explicit canonical production release, runtime smoke, and owner-led live login. No production owner claim or device writes.
+- [ ] Real Grid Connect account linking and free entitlement remain unverified; owner-managed Google provider credentials remain outstanding. Follow issue #1 for dependency order.

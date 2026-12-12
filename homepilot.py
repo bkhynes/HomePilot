@@ -49,9 +49,17 @@ class Tuya:
 def public_device(device):
     return {k:device[k] for k in ("id","name","category","online") if k in device}
 
+class DeviceNotLinked(ValueError):
+    """Requested device is not in the configured account inventory."""
+
+def linked_device(client, device_id):
+    for device in client.devices():
+        if device.get("id") == device_id:
+            return device
+    raise DeviceNotLinked("Device not linked to configured account")
+
 def permitted(client, device_id):
-    if not any(d.get("id")==device_id for d in client.devices()):
-        raise ValueError("Device not linked to configured account")
+    linked_device(client, device_id)
     return urllib.parse.quote(device_id,safe="")
 
 def connection_check():
@@ -79,6 +87,26 @@ def device_functions(device_id: str):
     """Read supported device functions for compatibility review."""
     c=Tuya().connect()
     return c.request(f"/v1.0/devices/{permitted(c,device_id)}/functions")
+
+def device_details(device_id: str):
+    """Read linked-device details with one authenticated provider connection."""
+    client = Tuya().connect()
+    device = linked_device(client, device_id)
+    path = "/v1.0/devices/" + urllib.parse.quote(device_id, safe="")
+    status = client.request(path + "/status")
+    schema = client.request(path + "/functions")
+    if not isinstance(status, list) or not isinstance(schema, dict):
+        raise RuntimeError("Unexpected device details response")
+    functions = schema.get("functions")
+    if not isinstance(functions, list):
+        raise RuntimeError("Unexpected device functions response")
+    def project(rows, fields):
+        if any(not isinstance(row, dict) or not isinstance(row.get("code"), str) for row in rows):
+            raise RuntimeError("Unexpected device property response")
+        return [{key: row[key] for key in fields if key in row} for row in rows]
+    return {"device": public_device(device),
+            "status": project(status, ("code", "value")),
+            "functions": project(functions, ("code", "name", "type", "values", "desc"))}
 
 if __name__ == "__main__":
     from mcp.server.fastmcp import FastMCP

@@ -182,3 +182,48 @@ class DashboardTests(unittest.TestCase):
             exchange.reset_mock()
             self.assertEqual(self.client.get("/auth/callback",query_string={"state":params["state"][0],"code":"mock"}).status_code,401)
             exchange.assert_not_called()
+
+    @patch("app.device_details")
+    def test_details_requires_owner_and_free_entitlement(self, detail):
+        self.assertEqual(self.client.get("/api/device?device_id=mock").status_code,401)
+        self.assertEqual(self.client.get("/device?device_id=mock").status_code,302)
+        self.login()
+        self.assertEqual(self.client.get("/api/device?device_id=mock").status_code,409)
+        self.assertEqual(self.client.get("/device?device_id=mock").status_code,409)
+        detail.assert_not_called()
+    @patch.dict("os.environ",{"HOMEPILOT_FREE_CONFIRMED":"true"})
+    @patch("app.device_details")
+    def test_details_rejects_missing_duplicate_and_invalid_ids(self, detail):
+        self.login()
+        for query in ("","?device_id=","?device_id=a&device_id=b","?device_id=%00","?device_id="+"a"*257):
+            self.assertEqual(self.client.get("/api/device"+query).status_code,400)
+        detail.assert_not_called()
+    @patch.dict("os.environ",{"HOMEPILOT_FREE_CONFIRMED":"true"})
+    @patch("app.device_details",return_value={"device":{"id":"a/b","name":"<script>","online":False},
+                                            "status":[{"code":"switch","value":False}],"functions":[]})
+    def test_details_view_and_api(self, detail):
+        self.login()
+        r=self.client.get("/device",query_string={"device_id":"a/b"})
+        self.assertEqual(r.status_code,200)
+        self.assertIn(b"&lt;script&gt;",r.data)
+        self.assertIn(b"Offline",r.data)
+        self.assertIn(b"No capabilities reported",r.data)
+        self.assertEqual(r.headers["Cache-Control"],"no-store")
+        self.assertEqual(self.client.get("/api/device",query_string={"device_id":"a/b"}).json["status"][0]["value"],False)
+        self.assertEqual(detail.call_args.args,("a/b",))
+    @patch.dict("os.environ",{"HOMEPILOT_FREE_CONFIRMED":"true"})
+    @patch("app.device_details")
+    def test_details_redacts_errors(self, detail):
+        from homepilot import DeviceNotLinked
+        self.login()
+        detail.side_effect=DeviceNotLinked("private device ID")
+        r=self.client.get("/api/device?device_id=mock")
+        self.assertEqual(r.status_code,404)
+        self.assertNotIn(b"private device ID",r.data)
+        detail.side_effect=RuntimeError("private credential")
+        r=self.client.get("/device?device_id=mock")
+        self.assertEqual(r.status_code,502)
+        self.assertNotIn(b"private credential",r.data)
+    def test_details_rejects_write(self):
+        self.login()
+        self.assertEqual(self.client.post("/api/device?device_id=mock").status_code,405)
