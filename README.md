@@ -16,4 +16,18 @@ Official docs: https://developer.tuya.com/en/docs/iot/api-request?id=Ka4a8uuo1j4
 Run `python setup_wizard.py` to see the guide; `python setup_wizard.py --check --confirm-free` checks live readiness only after you confirm free entitlement. No secrets are collected or saved. OEM linking may require vendor authorization; do not migrate or reset existing devices. Local access is a future fallback requiring legitimate keys and a local runtime.
 
 ## Mobile dashboard and Google sign-in
-Google OIDC replaces the old owner password. Create a Google Cloud OAuth Web application with exact authorized redirect URI https://homepilot-lovat.vercel.app/auth/callback. Configure consent and test-user access for your own account. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ALLOWED_EMAIL (owner's verified email), AUTH_SECRET (at least 32 characters, generated securely e.g. python -c "import secrets; print(secrets.token_urlsafe(48))") and AUTH_BASE_URL=https://homepilot-lovat.vercel.app directly in Vercel Production settings. Never commit secrets. The dashboard fails closed until all are configured. Use HTTPS and canonical origin. Google login does not authorize Grid Connect; Tuya credentials remain separate. Keep HOMEPILOT_FREE_CONFIRMED=false until verified. No paid services required for this design. Remote MCP remains separate.
+
+The dashboard uses Auth0 Google OIDC with PKCE, issuer-bound identity and persistent singleton ownership. The previous direct Google OAuth and password setup instructions are obsolete. Use the existing HomePilot Auth0 application and its authorized Google connection. The exact callback is https://homepilot-lovat.vercel.app/auth/callback and the canonical application origin is https://homepilot-lovat.vercel.app.
+
+Production configuration is managed securely in the existing Vercel project: AUTH0_ISSUER, AUTH0_CLIENT_ID, AUTH0_CLIENT_SECRET, AUTH_SECRET, AUTH_BASE_URL, DATABASE_URL and OWNER_BOOTSTRAP_TOKEN. Never commit, log or transmit secret values. The restricted database role must be able to read and atomically insert the singleton owner, not modify or delete it. Only the intended owner may complete the first-login bootstrap; subsequent sign-in must match the registered issuer and subject. Do not claim ownership during automated checks. Owner-managed production Google provider credentials remain outstanding; do not modify shared Auth0 connections or other applications.
+
+Google sign-in does not authorize Grid Connect. Keep HOMEPILOT_FREE_CONFIRMED=false until free entitlement is verified, and keep provider credentials separate and server-side. No device resets, migrations or unauthorized writes.
+
+## Development and production releases
+
+Track active dependencies and acceptance gates in [issue #1](https://github.com/bkhynes/HomePilot/issues/1); retain historical evidence in MASTER_TODO.md.
+
+- Regression CI runs on main with an isolated PostgreSQL service and no production credentials. Check successful Regression workflow execution for the exact commit SHA before any manual deployment.
+- The repository opts out of automatic Git deployments with git.deploymentEnabled=false. A project-level Ignored Build Step has also been requested to skip builds unless the Regression workflow reports success for the commit; its effective behavior is not yet verified.
+- Use only the existing HomePilot Vercel production project. No previews, staging, paid resources or duplicate projects. Deploy the validated exact SHA explicitly, verify READY, canonical alias and deployed SHA, then perform non-mutating runtime smoke checks.
+- If the gate fails or cannot be verified, do not release application source. A READY deployment or passing mocked tests alone does not establish live owner sign-in or device compatibility.
