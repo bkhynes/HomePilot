@@ -10,6 +10,7 @@ from setup_wizard import setup_status
 from homepilot import list_devices, device_details, DeviceNotLinked, free_entitlement_confirmed
 from owner_store import owner_subject, claim_owner, is_owner, bootstrap_configured
 from ui import page, LOGIN, BOOTSTRAP, ERROR, DASHBOARD, DEVICE
+from remote_mcp import handle_remote_mcp
 app=Flask(__name__)
 app.config.update(SECRET_KEY=os.environ.get("AUTH_SECRET"),SESSION_COOKIE_SECURE=True,SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="Lax",SESSION_COOKIE_NAME="__Host-homepilot",PERMANENT_SESSION_LIFETIME=timedelta(hours=4))
 oauth=OAuth(app)
@@ -40,7 +41,11 @@ def protect():
     if not configured():
         return Response("Google owner access not configured",503)
     if request.host != urlsplit(os.environ["AUTH_BASE_URL"]).netloc:
+        if request.path == "/mcp":
+            return Response("Misdirected request",421)
         return redirect(os.environ["AUTH_BASE_URL"]+"/login")
+    if request.endpoint == "remote_mcp":
+        return
     if request.endpoint in {"login","callback","bootstrap"}:
         return
     try:
@@ -144,6 +149,10 @@ def secure(response):
     return response
 def free_confirmed():
     return free_entitlement_confirmed()
+@app.route("/mcp",methods=["GET","POST","DELETE"],provide_automatic_options=False)
+def remote_mcp():
+    return handle_remote_mcp(owner_subject, auth_issuer())
+
 @app.get("/api/diagnostics")
 def diagnostics():
     return jsonify(setup_status(free_confirmed()))

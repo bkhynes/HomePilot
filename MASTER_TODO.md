@@ -120,3 +120,8 @@ No owner has been claimed. Do not notify readiness until all prerequisites verif
 - [x] Prior functional release 8e5eb96 verified: Regression 49016150838 success (64/64), canonical deployment dpl_BZWm4877tMtafar9QjiysPnaukaW READY. Two previous exact-SHA manual releases succeeded with no automatic deployment observed before CI completion; project setting readback remains unavailable.
 - [x] Enforce confirmed free entitlement across all public device reads, including local MCP. Share filtered status/capability parsing and redact provider exceptions; retain the explicitly authorized guided setup check and add local read-only device details tool. Add mocked regressions for all read entrypoints and malformed provider responses.
 - [ ] Verify new exact-SHA CI, absence of unintended deployments, explicit production release and runtime smoke. Live owner sign-in, actual free Grid Connect access and owner-authorized remote MCP configuration remain outstanding.
+
+### HP-04 independent remote MCP foundation — 2026-12-16 AWST
+- [x] Prior release 5c6db47 confirmed READY at canonical production, Regression 49757613346 successful; checked-in Git deployment opt-out retained. Previous live owner and provider acceptance remains blocked.
+- [x] Implement opt-in stateless JSON remote MCP transport with dedicated hashed bearer credential, exact registered-owner binding, origin/host checks, read-only allowlist, entitlement reuse, safe failures and focused tests. No remote credential configured or owner claim performed.
+- [ ] Verify exact-SHA regression CI and production release; verify remote endpoint disabled in production, then owner-led authorization and live read-only client interoperability after HP-02/03 acceptance. No device writes or paid resources.
