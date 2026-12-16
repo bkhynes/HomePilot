@@ -7,7 +7,7 @@ Read-only Grid Connect/Tuya integration prototype. Python 3.11+.
 1. Visit https://platform.tuya.com/ and create a Smart Home cloud project only if free entitlements are available. Do not purchase services.
 2. Check Devices > Link App Account for an authorized way to link your existing Grid Connect OEM account. Do not reset or migrate devices if unsupported.
 3. Configure TUYA_CLIENT_ID, TUYA_CLIENT_SECRET, TUYA_USER_ID (linked account UID) and TUYA_REGION as environment variables in a secure runtime. Never commit them. Region codes: us, ue, eu, we, cn, in, sg; match the actual project region.
-4. Install requirements and run `python homepilot.py` for local stdio MCP. `connection_check` reports configuration/authentication/discovery readiness; `list_devices`, `device_status`, `device_functions` are read-only.
+4. After verifying free API entitlement, set HOMEPILOT_FREE_CONFIRMED=true in the secure runtime. Install requirements and run `python homepilot.py` for local stdio MCP. `connection_check` reports configuration/authentication/discovery readiness; `list_devices`, `device_status`, `device_functions` and `device_details` are read-only. Every public provider read fails closed until entitlement is explicitly confirmed; the guided CLI check also accepts a one-time explicit --confirm-free flag.
 5. Run `python -m unittest -v` for mocked regression tests. No live credentials required.
 
 Official docs: https://developer.tuya.com/en/docs/iot/api-request?id=Ka4a8uuo1j4t4 and https://support.tuya.com/en/help/_detail/Kahgo5wqj4f2y . OEM app authorization and permanent free access are not guaranteed. Hosted MCP and device control are not implemented. See MASTER_TODO.md.

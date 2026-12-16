@@ -7,7 +7,7 @@ from authlib.integrations.flask_client import OAuth
 from oidc_verify import HomePilotOAuth2App
 from flask import Flask, request, jsonify, Response, render_template_string, session, redirect, url_for
 from setup_wizard import setup_status
-from homepilot import list_devices, device_details, DeviceNotLinked
+from homepilot import list_devices, device_details, DeviceNotLinked, free_entitlement_confirmed
 from owner_store import owner_subject, claim_owner, is_owner, bootstrap_configured
 from ui import page, LOGIN, BOOTSTRAP, ERROR, DASHBOARD, DEVICE
 app=Flask(__name__)
@@ -143,7 +143,7 @@ def secure(response):
     response.headers["Content-Security-Policy"]="default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     return response
 def free_confirmed():
-    return os.environ.get("HOMEPILOT_FREE_CONFIRMED")=="true"
+    return free_entitlement_confirmed()
 @app.get("/api/diagnostics")
 def diagnostics():
     return jsonify(setup_status(free_confirmed()))

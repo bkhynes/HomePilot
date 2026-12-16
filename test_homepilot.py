@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 import homepilot
 
+@patch.dict("os.environ", {"HOMEPILOT_FREE_CONFIRMED": "true"})
 class SafetyTests(unittest.TestCase):
     def test_filter(self):
         self.assertEqual(homepilot.public_device({"id":"a","local_key":"secret","online":True}),{"id":"a","online":True})
@@ -28,7 +29,7 @@ class SafetyTests(unittest.TestCase):
     @patch.dict("os.environ",{"TUYA_CLIENT_ID":"test","TUYA_CLIENT_SECRET":"test","TUYA_REGION":"sg"})
     def test_singapore_endpoint(self):
         self.assertEqual(homepilot.Tuya().base,"https://openapi-sg.iotbing.com")
-    @patch.dict("os.environ",{"TUYA_CLIENT_ID":"","TUYA_CLIENT_SECRET":"","TUYA_REGION":"us"},clear=True)
+    @patch.dict("os.environ",{"TUYA_CLIENT_ID":"","TUYA_CLIENT_SECRET":"","TUYA_REGION":"us","HOMEPILOT_FREE_CONFIRMED":"true"},clear=True)
     def test_missing_credentials(self):
         self.assertEqual(homepilot.connection_check()["state"],"configuration_required")
     @patch("homepilot.Tuya")
@@ -62,6 +63,65 @@ class SafetyTests(unittest.TestCase):
         client.request.side_effect=[[{"value":1}],{"functions":[]}]
         with self.assertRaises(RuntimeError):
             homepilot.device_details("linked")
+
+    @patch("homepilot.Tuya")
+    def test_public_reads_fail_closed_without_free_confirmation(self, provider):
+        for setting in ("", "false", "TRUE", "1"):
+            with self.subTest(setting=setting), patch.dict("os.environ", {"HOMEPILOT_FREE_CONFIRMED": setting}):
+                self.assertEqual(homepilot.connection_check()["state"], "free_entitlement_required")
+                for operation in (homepilot.list_devices, lambda: homepilot.device_status("a"),
+                                  lambda: homepilot.device_functions("a"), lambda: homepilot.device_details("a")):
+                    with self.assertRaises(homepilot.FreeEntitlementRequired):
+                        operation()
+        provider.assert_not_called()
+
+    @patch("homepilot.Tuya")
+    def test_individual_reads_project_fields_and_enforce_scope(self, provider):
+        client = provider.return_value.connect.return_value
+        client.devices.return_value = [{"id": "a/b"}]
+        client.request.side_effect = [
+            [{"code": "switch", "value": False, "local_key": "private"}],
+            {"functions": [{"code": "switch", "type": "Boolean", "secret": "private"}], "token": "private"}
+        ]
+        self.assertEqual(homepilot.device_status("a/b"), [{"code": "switch", "value": False}])
+        self.assertEqual(homepilot.device_functions("a/b"), {"functions": [{"code": "switch", "type": "Boolean"}]})
+        client.request.reset_mock()
+        for operation in (homepilot.device_status, homepilot.device_functions):
+            with self.assertRaises(homepilot.DeviceNotLinked):
+                operation("other")
+        client.request.assert_not_called()
+
+    @patch("homepilot.Tuya")
+    def test_public_errors_do_not_include_provider_details(self, provider):
+        provider.return_value.connect.side_effect = ValueError("secret access token")
+        self.assertNotIn("secret access token", str(homepilot.connection_check()))
+        for operation in (homepilot.list_devices, lambda: homepilot.device_status("a"),
+                          lambda: homepilot.device_functions("a"), lambda: homepilot.device_details("a")):
+            with self.assertRaises(homepilot.ProviderReadError) as error:
+                operation()
+            self.assertNotIn("secret access token", str(error.exception))
+
+    @patch.dict("os.environ", {"TUYA_CLIENT_ID":"test","TUYA_CLIENT_SECRET":"test","TUYA_REGION":"us"})
+    @patch("homepilot.urllib.request.urlopen")
+    def test_provider_rejects_malformed_response_and_redacts_error(self, urlopen):
+        response = urlopen.return_value.__enter__.return_value
+        for body in (b'[]', b'{"success":true}', b'{"success":false,"code":"private token"}'):
+            response.read.return_value = body
+            with self.assertRaises(homepilot.ProviderReadError) as error:
+                homepilot.Tuya().request("/v1.0/example")
+            self.assertNotIn("private token", str(error.exception))
+        urlopen.side_effect = RuntimeError("private network detail")
+        with self.assertRaises(homepilot.ProviderReadError) as error:
+            homepilot.Tuya().request("/v1.0/example")
+        self.assertNotIn("private network detail", str(error.exception))
+
+    @patch.dict("os.environ", {"TUYA_CLIENT_ID":"test","TUYA_CLIENT_SECRET":"test","TUYA_REGION":"us"})
+    @patch.object(homepilot.Tuya, "request")
+    def test_invalid_token_response_rejected(self, request):
+        for response in ([], {}, {"access_token": ""}, {"access_token": 42}):
+            request.return_value = response
+            with self.assertRaises(homepilot.ProviderReadError):
+                homepilot.Tuya().connect()
 
 if __name__=="__main__":
     unittest.main()

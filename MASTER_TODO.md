@@ -115,3 +115,8 @@ No owner has been claimed. Do not notify readiness until all prerequisites verif
 - [x] Implement owner-only, entitlement-gated read-only device detail page/API; reuse one provider connection for scoped status and capabilities, project allowed fields and redact errors. Add focused provider and dashboard regressions.
 - [ ] Verify this batch's exact-SHA CI, explicit canonical production release, runtime smoke, and owner-led live login. No production owner claim or device writes.
 - [ ] Real Grid Connect account linking and free entitlement remain unverified; owner-managed Google provider credentials remain outstanding. Follow issue #1 for dependency order.
+
+### HP-03 shared provider boundary — 2026-12-16 AWST
+- [x] Prior functional release 8e5eb96 verified: Regression 49016150838 success (64/64), canonical deployment dpl_BZWm4877tMtafar9QjiysPnaukaW READY. Two previous exact-SHA manual releases succeeded with no automatic deployment observed before CI completion; project setting readback remains unavailable.
+- [x] Enforce confirmed free entitlement across all public device reads, including local MCP. Share filtered status/capability parsing and redact provider exceptions; retain the explicitly authorized guided setup check and add local read-only device details tool. Add mocked regressions for all read entrypoints and malformed provider responses.
+- [ ] Verify new exact-SHA CI, absence of unintended deployments, explicit production release and runtime smoke. Live owner sign-in, actual free Grid Connect access and owner-authorized remote MCP configuration remain outstanding.
