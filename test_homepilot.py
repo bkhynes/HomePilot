@@ -1,5 +1,7 @@
 import unittest
 import threading
+import io
+import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import Mock, patch
 import homepilot
@@ -166,6 +168,17 @@ class SafetyTests(unittest.TestCase):
             finally:
                 server.shutdown()
                 thread.join(timeout=2)
+
+    @patch.dict("os.environ", {"TUYA_CLIENT_ID":"test","TUYA_CLIENT_SECRET":"test","TUYA_REGION":"us"})
+    @patch("homepilot.urllib.request.build_opener")
+    def test_rejected_http_response_is_closed(self, build_opener):
+        stream = io.BytesIO(b"private data")
+        error = urllib.error.HTTPError("https://example.invalid/", 302, "private redirect", {}, stream)
+        build_opener.return_value.open.side_effect = error
+        with self.assertRaises(homepilot.ProviderReadError) as raised:
+            homepilot.Tuya().request("/v1.0/example")
+        self.assertTrue(stream.closed)
+        self.assertNotIn("private redirect", str(raised.exception))
 
     @patch.dict("os.environ", {"TUYA_CLIENT_ID":"test","TUYA_CLIENT_SECRET":"test","TUYA_REGION":"us"})
     @patch("homepilot._open_provider")

@@ -1,5 +1,5 @@
 """Read-only HomePilot Tuya provider and local MCP server."""
-import os, json, hmac, hashlib, time, urllib.request, urllib.parse
+import os, json, hmac, hashlib, time, urllib.request, urllib.parse, urllib.error
 
 MAX_PROVIDER_RESPONSE_BYTES = 4 * 1024 * 1024
 
@@ -9,7 +9,12 @@ class _NoProviderRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 def _open_provider(request, *, timeout):
-    return urllib.request.build_opener(_NoProviderRedirects()).open(request, timeout=timeout)
+    try:
+        return urllib.request.build_opener(_NoProviderRedirects()).open(request, timeout=timeout)
+    except urllib.error.HTTPError as error:
+        # urllib exposes the rejected response as a file-like exception; close it.
+        error.close()
+        raise
 
 def _reject_non_json_constant(value):
     raise ValueError("Non-finite provider JSON number")
