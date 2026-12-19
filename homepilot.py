@@ -1,5 +1,6 @@
 """Read-only HomePilot Tuya provider and local MCP server."""
 import os, json, hmac, hashlib, time, urllib.request, urllib.parse, urllib.error
+from typing import Protocol
 
 MAX_PROVIDER_RESPONSE_BYTES = 4 * 1024 * 1024
 
@@ -88,11 +89,48 @@ class Tuya:
         if not uid:
             raise ValueError("Link an app account and configure its Tuya UID")
         result = self.request(f"/v1.0/users/{urllib.parse.quote(uid,safe='')}/devices")
-        if not isinstance(result, list) or any(not isinstance(d, dict) or not valid_device_id(d.get("id")) for d in result):
-            raise ProviderReadError("Unexpected device discovery response")
-        if len({d["id"] for d in result}) != len(result):
-            raise ProviderReadError("Ambiguous device discovery response")
-        return result
+        return validated_inventory(result)
+
+def validated_inventory(rows):
+    """Reject malformed or ambiguous inventory for every provider, not just Tuya."""
+    if not isinstance(rows, list) or any(not isinstance(d, dict) or not valid_device_id(d.get("id")) for d in rows):
+        raise ProviderReadError("Unexpected device discovery response")
+    if len({d["id"] for d in rows}) != len(rows):
+        raise ProviderReadError("Ambiguous device discovery response")
+    return rows
+
+class ReadOnlyProvider(Protocol):
+    """Internal connected-provider contract. Only linked inventory and capability reads."""
+    def devices(self) -> list[dict]: ...
+    def status(self, device_id: str) -> list[dict]: ...
+    def functions(self, device_id: str) -> list[dict]: ...
+
+class TuyaReadAdapter:
+    """Translate provider-neutral operations to the existing signed GET transport."""
+    def __init__(self, client: Tuya):
+        self._client = client
+
+    def devices(self):
+        return self._client.devices()
+
+    @staticmethod
+    def _path(device_id):
+        if not valid_device_id(device_id):
+            raise DeviceNotLinked("Device not linked to configured account")
+        return "/v1.0/devices/" + urllib.parse.quote(device_id, safe="")
+
+    def status(self, device_id):
+        return self._client.request(self._path(device_id) + "/status")
+
+    def functions(self, device_id):
+        schema = self._client.request(self._path(device_id) + "/functions")
+        if not isinstance(schema, dict):
+            raise ProviderReadError("Unexpected device functions response")
+        return schema.get("functions")
+
+def connect_provider() -> ReadOnlyProvider:
+    """Only Tuya/Grid Connect is active; no user-selected backend or write path."""
+    return TuyaReadAdapter(Tuya().connect())
 
 def public_device(device):
     """Project only validated scalar inventory fields, never nested provider metadata."""
@@ -112,12 +150,10 @@ class DeviceNotLinked(ValueError):
 def linked_device(client, device_id):
     if not valid_device_id(device_id):
         raise DeviceNotLinked("Device not linked to configured account")
-    matches = [device for device in client.devices() if device.get("id") == device_id]
-    if len(matches) > 1:
-        raise ProviderReadError("Ambiguous device discovery response")
-    if not matches:
-        raise DeviceNotLinked("Device not linked to configured account")
-    return matches[0]
+    for device in validated_inventory(client.devices()):
+        if device["id"] == device_id:
+            return device
+    raise DeviceNotLinked("Device not linked to configured account")
 
 def permitted(client, device_id):
     linked_device(client, device_id)
@@ -128,9 +164,7 @@ def connection_check():
     if not free_entitlement_confirmed():
         return {"state": "free_entitlement_required", "reason": "Confirm free API entitlement in the provider portal"}
     try:
-        client = Tuya()
-        client.connect()
-        devices = client.devices()
+        devices = validated_inventory(connect_provider().devices())
         return {"authenticated": True, "device_count": len(devices), "state": "ready" if devices else "no_linked_devices"}
     except ValueError:
         return {"state": "configuration_required", "reason": "Configure project credentials, region and linked account securely"}
@@ -141,7 +175,7 @@ def provider_read(operation):
     """Shared read boundary for the dashboard and MCP; never return raw provider exceptions."""
     require_free_entitlement()
     try:
-        return operation(Tuya().connect())
+        return operation(connect_provider())
     except DeviceNotLinked:
         raise DeviceNotLinked("Device not linked to configured account") from None
     except Exception:
@@ -152,18 +186,15 @@ def project_properties(rows, fields):
         raise ProviderReadError("Unexpected device property response")
     return [{key: row[key] for key in fields if key in row} for row in rows]
 
-def read_status(client, path):
-    return project_properties(client.request(path + "/status"), ("code", "value"))
+def read_status(provider: ReadOnlyProvider, device_id):
+    return project_properties(provider.status(device_id), ("code", "value"))
 
-def read_functions(client, path):
-    schema = client.request(path + "/functions")
-    if not isinstance(schema, dict):
-        raise ProviderReadError("Unexpected device functions response")
-    return project_properties(schema.get("functions"), ("code", "name", "type", "values", "desc"))
+def read_functions(provider: ReadOnlyProvider, device_id):
+    return project_properties(provider.functions(device_id), ("code", "name", "type", "values", "desc"))
 
 def list_devices():
     """List linked devices without local keys or credentials."""
-    return provider_read(lambda client: [public_device(d) for d in client.devices()])
+    return provider_read(lambda provider: [public_device(d) for d in validated_inventory(provider.devices())])
 
 def provider_device_read(device_id, operation):
     """Recheck entitlement and identifier before opening a scoped provider session."""
@@ -172,23 +203,22 @@ def provider_device_read(device_id, operation):
         raise DeviceNotLinked("Device not linked to configured account")
     def read(client):
         device = linked_device(client, device_id)
-        path = "/v1.0/devices/" + urllib.parse.quote(device_id, safe="")
-        return operation(client, device, path)
+        return operation(client, device, device_id)
     return provider_read(read)
 
 def device_status(device_id: str):
     """Read status of a linked device."""
-    return provider_device_read(device_id, lambda client, device, path: read_status(client, path))
+    return provider_device_read(device_id, lambda client, device, identifier: read_status(client, identifier))
 
 def device_functions(device_id: str):
     """Read supported device functions for compatibility review."""
-    return provider_device_read(device_id, lambda client, device, path: {"functions": read_functions(client, path)})
+    return provider_device_read(device_id, lambda client, device, identifier: {"functions": read_functions(client, identifier)})
 
 def device_details(device_id: str):
     """Read linked-device details with one authenticated provider connection."""
-    return provider_device_read(device_id, lambda client, device, path: {
-        "device": public_device(device), "status": read_status(client, path),
-        "functions": read_functions(client, path)})
+    return provider_device_read(device_id, lambda client, device, identifier: {
+        "device": public_device(device), "status": read_status(client, identifier),
+        "functions": read_functions(client, identifier)})
 
 if __name__ == "__main__":
     from mcp.server.fastmcp import FastMCP

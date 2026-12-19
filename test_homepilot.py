@@ -45,7 +45,7 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(homepilot.connection_check()["state"],"configuration_required")
     @patch("homepilot.Tuya")
     def test_empty_discovery(self, provider):
-        provider.return_value.devices.return_value=[]
+        provider.return_value.connect.return_value.devices.return_value=[]
         self.assertEqual(homepilot.connection_check(),{"authenticated":True,"device_count":0,"state":"no_linked_devices"})
     @patch("homepilot.Tuya")
     def test_device_details_filters_and_uses_one_connection(self, provider):

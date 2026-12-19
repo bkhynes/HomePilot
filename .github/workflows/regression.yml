@@ -29,7 +29,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version-file: .python-version
+      - name: Verify runtime parity
+        run: python -c 'import sys; print(sys.version); assert sys.version_info[:2] == (3, 12)'
       - name: Install test dependencies
-        run: python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+        run: python -m venv .venv && .venv/bin/pip install -r requirements.txt
       - name: Run regression suite
         run: .venv/bin/python -m unittest discover -v

@@ -1,13 +1,13 @@
 # HomePilot
 Home Smart Device Management
 
-Read-only Grid Connect/Tuya integration prototype. Python 3.11+.
+Read-only Grid Connect/Tuya integration prototype. Python 3.12 (pinned for CI and Vercel; use 3.12 locally).
 
 ## Setup (no device resets)
 1. Visit https://platform.tuya.com/ and create a Smart Home cloud project only if free entitlements are available. Do not purchase services.
 2. Check Devices > Link App Account for an authorized way to link your existing Grid Connect OEM account. Do not reset or migrate devices if unsupported.
 3. Configure TUYA_CLIENT_ID, TUYA_CLIENT_SECRET, TUYA_USER_ID (linked account UID) and TUYA_REGION as environment variables in a secure runtime. Never commit them. Region codes: us, ue, eu, we, cn, in, sg; match the actual project region.
-4. After verifying free API entitlement, set HOMEPILOT_FREE_CONFIRMED=true in the secure runtime. Install requirements and run `python homepilot.py` for local stdio MCP. `connection_check` reports configuration/authentication/discovery readiness; `list_devices`, `device_status`, `device_functions` and `device_details` are read-only. Every public provider read fails closed until entitlement is explicitly confirmed; the guided CLI check also accepts a one-time explicit --confirm-free flag. Signed Tuya reads reject redirects, cap responses at 4 MiB, and reject malformed or ambiguous linked-device identifiers before scoped reads.
+4. After verifying free API entitlement, set HOMEPILOT_FREE_CONFIRMED=true in the secure runtime. Install requirements and run `python homepilot.py` for local stdio MCP. `connection_check` reports configuration/authentication/discovery readiness; `list_devices`, `device_status`, `device_functions` and `device_details` are read-only. Every public provider read fails closed until entitlement is explicitly confirmed; the guided CLI check also accepts a one-time explicit --confirm-free flag. The internal read-only provider contract centralizes inventory validation, exact linked-device scope and capability field projection; only the existing Tuya adapter is enabled. Additional providers require separate explicit compatibility validation. Signed Tuya reads reject redirects, cap responses at 4 MiB, and reject malformed or ambiguous linked-device identifiers before scoped reads.
 5. Run `python -m unittest -v` for mocked regression tests. No live credentials required.
 
 Official docs: https://developer.tuya.com/en/docs/iot/api-request?id=Ka4a8uuo1j4t4 and https://support.tuya.com/en/help/_detail/Kahgo5wqj4f2y . OEM app authorization and permanent free access are not guaranteed. A disabled-by-default remote MCP foundation is available; live remote acceptance and device control remain outstanding. See MASTER_TODO.md.
