@@ -7,7 +7,7 @@ import re
 
 from flask import jsonify, request, Response
 from homepilot import (connection_check, list_devices, device_details,
-                       DeviceNotLinked, FreeEntitlementRequired)
+                       DeviceNotLinked, FreeEntitlementRequired, valid_device_id)
 
 PROTOCOLS = ("2025-03-26", "2025-06-18", "2025-11-25")
 MAX_BODY = 16384
@@ -35,11 +35,6 @@ def rpc_result(identifier, result):
 def tool_result(identifier, value, error=False):
     return rpc_result(identifier, {"content": [{"type": "text", "text": json.dumps(value, ensure_ascii=True)}],
                                    "isError": error})
-
-
-def valid_device_id(value):
-    return (isinstance(value, str) and 0 < len(value) <= 256
-            and all(ord(c) >= 32 and ord(c) != 127 and not 0xD800 <= ord(c) <= 0xDFFF for c in value))
 
 
 def handle_remote_mcp(owner_subject, issuer):

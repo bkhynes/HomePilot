@@ -7,7 +7,7 @@ from authlib.integrations.flask_client import OAuth
 from oidc_verify import HomePilotOAuth2App
 from flask import Flask, request, jsonify, Response, render_template_string, session, redirect, url_for
 from setup_wizard import setup_status
-from homepilot import list_devices, device_details, DeviceNotLinked, free_entitlement_confirmed
+from homepilot import list_devices, device_details, DeviceNotLinked, free_entitlement_confirmed, valid_device_id
 from owner_store import owner_subject, claim_owner, is_owner, bootstrap_configured
 from ui import page, LOGIN, BOOTSTRAP, ERROR, DASHBOARD, DEVICE
 from remote_mcp import handle_remote_mcp
@@ -168,7 +168,7 @@ def read_device_details():
     if not free_confirmed():
         return None, "Free entitlement not confirmed", 409
     ids = request.args.getlist("device_id")
-    if len(ids) != 1 or not ids[0] or len(ids[0]) > 256 or any(ord(c) < 32 or ord(c) == 127 for c in ids[0]):
+    if len(ids) != 1 or not valid_device_id(ids[0]):
         return None, "A valid device identifier is required", 400
     try:
         return device_details(ids[0]), None, 200

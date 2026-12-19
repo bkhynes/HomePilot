@@ -1,4 +1,6 @@
 import unittest
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import Mock, patch
 import homepilot
 
@@ -6,6 +8,13 @@ import homepilot
 class SafetyTests(unittest.TestCase):
     def test_filter(self):
         self.assertEqual(homepilot.public_device({"id":"a","local_key":"secret","online":True}),{"id":"a","online":True})
+    def test_inventory_projection_rejects_nested_provider_metadata(self):
+        result = homepilot.public_device({"id":"fixture","name":{"local_key":"hidden"},
+                                         "category":["hidden"],"online":{"token":"hidden"}})
+        self.assertEqual(result, {"id":"fixture"})
+        with self.assertRaises(homepilot.ProviderReadError):
+            homepilot.public_device({"id":".."})
+
     def test_scope(self):
         c=Mock()
         c.devices.return_value=[{"id":"a/b"}]
@@ -21,7 +30,7 @@ class SafetyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             homepilot.Tuya()
     @patch.dict("os.environ",{"TUYA_CLIENT_ID":"test","TUYA_CLIENT_SECRET":"test","TUYA_REGION":"us"})
-    @patch("homepilot.urllib.request.urlopen")
+    @patch("homepilot._open_provider")
     def test_request_is_get(self, urlopen):
         urlopen.return_value.__enter__.return_value.read.return_value=b'{"success":true,"result":[]}'
         homepilot.Tuya().request("/v1.0/example")
@@ -102,7 +111,7 @@ class SafetyTests(unittest.TestCase):
             self.assertNotIn("secret access token", str(error.exception))
 
     @patch.dict("os.environ", {"TUYA_CLIENT_ID":"test","TUYA_CLIENT_SECRET":"test","TUYA_REGION":"us"})
-    @patch("homepilot.urllib.request.urlopen")
+    @patch("homepilot._open_provider")
     def test_provider_rejects_malformed_response_and_redacts_error(self, urlopen):
         response = urlopen.return_value.__enter__.return_value
         for body in (b'[]', b'{"success":true}', b'{"success":false,"code":"private token"}'):
@@ -122,6 +131,84 @@ class SafetyTests(unittest.TestCase):
             request.return_value = response
             with self.assertRaises(homepilot.ProviderReadError):
                 homepilot.Tuya().connect()
+
+
+    @patch.dict("os.environ", {"TUYA_CLIENT_ID":"test","TUYA_CLIENT_SECRET":"test","TUYA_REGION":"us"})
+    def test_signed_transport_never_follows_redirects(self):
+        # A loopback-only fixture: no actual provider requests or real credentials.
+        seen = []
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                seen.append((self.path, self.headers.get("access_token"), self.headers.get("sign")))
+                if self.path.startswith("/v1.0/redirect/"):
+                    self.send_response(int(self.path.rsplit("/", 1)[-1]))
+                    self.send_header("Location", "/v1.0/target")
+                    self.end_headers()
+                else:
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b'{"success":true,"result":[]}')
+        with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                client = homepilot.Tuya()
+                client.base = "http://127.0.0.1:" + str(server.server_port)
+                client.token = "fixture-token"
+                for status in (301, 302, 303, 307, 308):
+                    with self.subTest(status=status), self.assertRaises(homepilot.ProviderReadError):
+                        client.request("/v1.0/redirect/" + str(status))
+                self.assertEqual([row[0] for row in seen], ["/v1.0/redirect/" + str(s) for s in (301, 302, 303, 307, 308)])
+                self.assertTrue(all(row[1] == "fixture-token" and len(row[2]) == 64 for row in seen))
+                self.assertEqual(client.request("/v1.0/target"), [])
+            finally:
+                server.shutdown()
+                thread.join(timeout=2)
+
+    @patch.dict("os.environ", {"TUYA_CLIENT_ID":"test","TUYA_CLIENT_SECRET":"test","TUYA_REGION":"us"})
+    @patch("homepilot._open_provider")
+    def test_bounded_strict_provider_json(self, open_provider):
+        response = open_provider.return_value.__enter__.return_value
+        client = homepilot.Tuya()
+        with patch.object(homepilot, "MAX_PROVIDER_RESPONSE_BYTES", 32):
+            response.read.return_value = b"x" * 33
+            with self.assertRaises(homepilot.ProviderReadError):
+                client.request("/v1.0/example")
+            response.read.assert_called_once_with(33)
+        for constant in (b"NaN", b"Infinity", b"-Infinity"):
+            response.read.return_value = b'{"success":true,"result":' + constant + b'}'
+            with self.assertRaises(homepilot.ProviderReadError):
+                client.request("/v1.0/example")
+
+    @patch("homepilot.Tuya")
+    def test_malformed_identifier_never_connects(self, provider):
+        for bad in ("", "  ", ".", "..", "a"*257, "\x00", "\x7f", "\ud800", 42, None):
+            with self.subTest(bad=repr(bad)):
+                self.assertFalse(homepilot.valid_device_id(bad))
+                for operation in (homepilot.device_status, homepilot.device_functions, homepilot.device_details):
+                    with self.assertRaises(homepilot.DeviceNotLinked):
+                        operation(bad)
+        provider.assert_not_called()
+        self.assertTrue(homepilot.valid_device_id("a/b"))
+
+    @patch("homepilot.Tuya")
+    def test_ambiguous_inventory_never_reads_device_routes(self, provider):
+        client = provider.return_value.connect.return_value
+        client.devices.return_value = [{"id":"same"},{"id":"same"}]
+        for operation in (homepilot.device_status, homepilot.device_functions, homepilot.device_details):
+            with self.assertRaises(homepilot.ProviderReadError):
+                operation("same")
+        client.request.assert_not_called()
+
+    @patch.dict("os.environ", {"TUYA_CLIENT_ID":"test","TUYA_CLIENT_SECRET":"test","TUYA_REGION":"us","TUYA_USER_ID":"fixture"})
+    @patch.object(homepilot.Tuya, "request")
+    def test_discovery_rejects_invalid_and_duplicate_ids(self, request):
+        for rows in ([{"id":""}], [{"id":".."}], [{"id":"same"},{"id":"same"}], [{"id":"x"*257}]):
+            request.return_value = rows
+            with self.assertRaises(homepilot.ProviderReadError):
+                homepilot.Tuya().devices()
 
 if __name__=="__main__":
     unittest.main()

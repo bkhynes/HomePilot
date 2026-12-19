@@ -60,7 +60,7 @@ class RemoteMCPTests(unittest.TestCase):
 
     @patch("remote_mcp.device_details")
     def test_validation_and_notification_never_dispatch(self, details):
-        for value in ("", "a"*257, "\x00", 1, ["x"]):
+        for value in ("", "  ", ".", "..", "a"*257, "\x00", "\ud800", 1, ["x"]):
             self.assertEqual(self.rpc("tools/call", {"name": "device_details", "arguments": {"device_id": value}}).json["error"]["code"], -32602)
         response = self.client.post("/mcp", base_url="https://example.test", headers=HEADERS,
             json={"jsonrpc":"2.0", "method":"tools/call", "params":{"name":"device_details","arguments":{"device_id":"valid"}}})

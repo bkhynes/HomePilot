@@ -195,7 +195,7 @@ class DashboardTests(unittest.TestCase):
     @patch("app.device_details")
     def test_details_rejects_missing_duplicate_and_invalid_ids(self, detail):
         self.login()
-        for query in ("","?device_id=","?device_id=a&device_id=b","?device_id=%00","?device_id="+"a"*257):
+        for query in ("","?device_id=","?device_id=a&device_id=b","?device_id=%00","?device_id=%20%20","?device_id=.","?device_id=..","?device_id="+"a"*257):
             self.assertEqual(self.client.get("/api/device"+query).status_code,400)
         detail.assert_not_called()
     @patch.dict("os.environ",{"HOMEPILOT_FREE_CONFIRMED":"true"})
