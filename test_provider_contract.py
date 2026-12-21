@@ -62,6 +62,49 @@ class ProviderContractTests(unittest.TestCase):
             homepilot.device_details("..")
         self.connect.assert_not_called()
 
+    def test_malformed_property_payloads_fail_closed(self):
+        # Unvalidated nested metadata, duplicate codes and non-finite numbers
+        # must never be returned to dashboard or MCP callers.
+        invalid_status = (
+            [{"code": "on", "value": {"local_key": "synthetic-private"}}],
+            [{"code": "on", "value": ["synthetic-private"]}],
+            [{"code": "on", "value": float("inf")}],
+            [{"code": "on", "value": True}, {"code": "on", "value": False}],
+            [{"code": "on", "value": "\ud800"}],
+        )
+        for rows in invalid_status:
+            with self.subTest(rows=repr(rows)):
+                self.provider.status.return_value = rows
+                with self.assertRaises(homepilot.ProviderReadError):
+                    homepilot.device_status("lamp/1")
+                with self.assertRaises(homepilot.ProviderReadError):
+                    homepilot.device_details("lamp/1")
+        self.provider.functions.assert_not_called()
+        for row in (
+            {"code": "on", "values": {"token": "synthetic-private"}},
+            {"code": "on", "desc": ["synthetic-private"]},
+            {"code": "on", "name": 42},
+        ):
+            self.provider.functions.return_value = [row]
+            with self.assertRaises(homepilot.ProviderReadError):
+                homepilot.device_functions("lamp/1")
+
+    def test_valid_scalar_property_values_and_schema_text_survive(self):
+        self.provider.status.return_value = [
+            {"code": "on", "value": True}, {"code": "temp", "value": 21.5},
+            {"code": "mode", "value": "auto"}, {"code": "level", "value": 50},
+            {"code": "optional", "value": None},
+        ]
+        self.provider.functions.return_value = [
+            {"code": "level", "type": "Integer", "values": '{"min":0,"max":100}',
+             "name": "Level", "desc": "Brightness", "ignored": "synthetic-private"}
+        ]
+        self.assertEqual(homepilot.device_status("lamp/1"), self.provider.status.return_value)
+        self.assertEqual(homepilot.device_functions("lamp/1"), {"functions": [
+            {"code": "level", "type": "Integer", "values": '{"min":0,"max":100}',
+             "name": "Level", "desc": "Brightness"}
+        ]})
+
     def test_malformed_capabilities_and_provider_errors_are_redacted(self):
         self.provider.status.return_value = [{"token": "private"}]
         with self.assertRaises(homepilot.ProviderReadError) as error:

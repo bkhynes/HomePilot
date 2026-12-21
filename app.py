@@ -135,7 +135,10 @@ def bootstrap():
 @app.post("/logout")
 def logout():
     expected=session.get("logout_csrf","")
-    if not expected or not hmac.compare_digest(expected,request.form.get("csrf","")):
+    supplied=request.form.getlist("csrf")
+    if (not isinstance(expected,str) or not expected or not expected.isascii()
+            or len(supplied)!=1 or not supplied[0].isascii()
+            or not hmac.compare_digest(expected,supplied[0])):
         return Response("Invalid logout request",403)
     session.clear()
     return redirect("/login")

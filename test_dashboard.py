@@ -56,6 +56,16 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.client.post("/logout").status_code,403)
         self.assertEqual(self.client.post("/logout",data={"csrf":"test-csrf"}).status_code,302)
         self.assertEqual(self.client.get("/api/devices").status_code,401)
+    def test_logout_rejects_non_ascii_and_duplicate_csrf_without_clearing_owner(self):
+        from werkzeug.datastructures import MultiDict
+        self.login()
+        for fields in ({"csrf": "é"}, MultiDict([("csrf", "test-csrf"), ("csrf", "other")])):
+            with self.subTest(fields=fields):
+                self.assertEqual(self.client.post("/logout", data=fields).status_code, 403)
+                self.assertEqual(self.client.get("/").status_code, 200)
+        self.assertEqual(self.client.post("/logout", data={"csrf":"test-csrf"}).status_code, 302)
+        self.assertEqual(self.client.get("/api/devices").status_code, 401)
+
     def test_cookie_security(self):
         self.assertTrue(app.config["SESSION_COOKIE_SECURE"])
         self.assertTrue(app.config["SESSION_COOKIE_HTTPONLY"])

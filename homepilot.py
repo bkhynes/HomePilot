@@ -1,5 +1,5 @@
 """Read-only HomePilot Tuya provider and local MCP server."""
-import os, json, hmac, hashlib, time, urllib.request, urllib.parse, urllib.error
+import os, json, hmac, hashlib, math, time, urllib.request, urllib.parse, urllib.error
 from typing import Protocol
 
 MAX_PROVIDER_RESPONSE_BYTES = 4 * 1024 * 1024
@@ -19,6 +19,20 @@ def _open_provider(request, *, timeout):
 
 def _reject_non_json_constant(value):
     raise ValueError("Non-finite provider JSON number")
+
+def _finite_json_float(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("Non-finite provider JSON number")
+    return number
+
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate provider JSON member")
+        result[key] = value
+    return result
 
 def valid_device_id(value):
     """One scope predicate for all dashboard, local and remote read paths."""
@@ -70,7 +84,9 @@ class Tuya:
                 body = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)
                 if len(body) > MAX_PROVIDER_RESPONSE_BYTES:
                     raise ProviderReadError("Provider response too large")
-                result = json.loads(body, parse_constant=_reject_non_json_constant)
+                result = json.loads(body, parse_constant=_reject_non_json_constant,
+                                    parse_float=_finite_json_float,
+                                    object_pairs_hook=_unique_json_object)
         except Exception:
             raise ProviderReadError("Tuya request failed") from None
         if not isinstance(result, dict) or result.get("success") is not True or "result" not in result:
@@ -138,7 +154,7 @@ def public_device(device):
         raise ProviderReadError("Unexpected device discovery response")
     result = {"id": device["id"]}
     for key in ("name", "category"):
-        if isinstance(device.get(key), str):
+        if _valid_property_text(device.get(key)):
             result[key] = device[key]
     if type(device.get("online")) is bool:
         result["online"] = device["online"]
@@ -181,10 +197,38 @@ def provider_read(operation):
     except Exception:
         raise ProviderReadError("Device provider read failed; check configuration and connection") from None
 
+def _valid_property_text(value):
+    return isinstance(value, str) and not any(0xD800 <= ord(c) <= 0xDFFF for c in value)
+
+def _valid_property_scalar(value):
+    return (value is None or type(value) in (bool, int)
+            or (type(value) is float and math.isfinite(value))
+            or _valid_property_text(value))
+
 def project_properties(rows, fields):
-    if not isinstance(rows, list) or any(not isinstance(row, dict) or not isinstance(row.get("code"), str) or not row["code"] for row in rows):
+    """Only unambiguous, JSON-safe scalar DP values and textual schemas cross the read boundary."""
+    if not isinstance(rows, list):
         raise ProviderReadError("Unexpected device property response")
-    return [{key: row[key] for key in fields if key in row} for row in rows]
+    result, seen = [], set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ProviderReadError("Unexpected device property response")
+        code = row.get("code")
+        if not _valid_property_text(code) or not code.strip() or code in seen:
+            raise ProviderReadError("Unexpected or ambiguous device property response")
+        seen.add(code)
+        projected = {"code": code}
+        for key in fields:
+            if key == "code" or key not in row:
+                continue
+            value = row[key]
+            valid = (_valid_property_scalar(value) if key == "value"
+                     else value is None or _valid_property_text(value))
+            if not valid:
+                raise ProviderReadError("Unexpected device property response")
+            projected[key] = value
+        result.append(projected)
+    return result
 
 def read_status(provider: ReadOnlyProvider, device_id):
     return project_properties(provider.status(device_id), ("code", "value"))

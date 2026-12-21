@@ -14,6 +14,7 @@ class SafetyTests(unittest.TestCase):
         result = homepilot.public_device({"id":"fixture","name":{"local_key":"hidden"},
                                          "category":["hidden"],"online":{"token":"hidden"}})
         self.assertEqual(result, {"id":"fixture"})
+        self.assertEqual(homepilot.public_device({"id":"fixture","name":"\ud800"}), {"id":"fixture"})
         with self.assertRaises(homepilot.ProviderReadError):
             homepilot.public_device({"id":".."})
 
@@ -194,6 +195,23 @@ class SafetyTests(unittest.TestCase):
             response.read.return_value = b'{"success":true,"result":' + constant + b'}'
             with self.assertRaises(homepilot.ProviderReadError):
                 client.request("/v1.0/example")
+
+    @patch.dict("os.environ", {"TUYA_CLIENT_ID":"test","TUYA_CLIENT_SECRET":"test","TUYA_REGION":"us"})
+    @patch("homepilot._open_provider")
+    def test_provider_rejects_overflow_and_duplicate_json_members(self, open_provider):
+        response = open_provider.return_value.__enter__.return_value
+        client = homepilot.Tuya()
+        for body in (
+            b'{"success":true,"result":1e999}',
+            b'{"success":true,"result":[{"value":-1e999}]}',
+            b'{"success":false,"success":true,"result":[]}',
+            b'{"success":true,"result":[{"id":"one","id":"two"}]}',
+        ):
+            response.read.return_value = body
+            with self.subTest(body=body), self.assertRaises(homepilot.ProviderReadError):
+                client.request("/v1.0/example")
+        response.read.return_value = b'{"success":true,"result":[1.25,-2.5e3]}'
+        self.assertEqual(client.request("/v1.0/example"), [1.25,-2500.0])
 
     @patch("homepilot.Tuya")
     def test_malformed_identifier_never_connects(self, provider):
